@@ -1,0 +1,24 @@
+# Allowlist approach: ignore everything by default, then explicitly un-ignore
+# only what the deployed Streamlit app needs. This keeps patient data
+# (Xray Scans from local Hospital/, deid/, outputs/deid_mapping.csv,
+# outputs/deid_contact_sheet.png, outputs/external_*), the raw/cached
+# training datasets (train/, cache/), and build artifacts (__pycache__/)
+# out of the repo by construction, not by remembering to exclude them.
+*
+!*/
+!.gitignore
+!README.md
+!requirements.txt
+!app.py
+!model.py
+!dataset.py
+!gradcam.py
+!cache_images.py
+!split_data.py
+!train.py
+!evaluate.py
+!predict.py
+!metrics.py
+!deidentify.py
+!external_validate.py
+!outputs/model.pt
