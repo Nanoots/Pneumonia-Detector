@@ -22,3 +22,4 @@
 !deidentify.py
 !external_validate.py
 !outputs/model.pt
+!.streamlit/config.toml
