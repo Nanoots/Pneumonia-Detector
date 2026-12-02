@@ -188,8 +188,16 @@ div.st-key-learn button{justify-content:flex-start;gap:6px;padding:11px 14px;bor
   background:linear-gradient(135deg,#0B3B44,#0E8A94);box-shadow:0 10px 22px -12px rgba(14,138,148,.9);transition:transform .15s,filter .15s;}
 div.st-key-learn button:hover, div.st-key-learn button:focus:not(:active){color:#fff;filter:brightness(1.08);transform:translateY(-1px);border:none;}
 div.st-key-learn button p{font-size:13px;font-weight:600;}
-div[role="dialog"]:has(iframe){width:min(860px,96vw) !important;max-width:none !important;background:#EEF2F2;border-radius:22px;}
-div[role="dialog"]:has(iframe) iframe{display:block;}
+div[role="dialog"]:has(iframe){width:min(700px,96vw) !important;max-width:none !important;background:transparent !important;
+  box-shadow:none !important;border:none !important;padding:0 !important;margin-top:24px !important;overflow:visible !important;}
+div[data-testid="stDialog"]:has(iframe){background:rgba(6,18,24,.72) !important;}
+div[role="dialog"]:has(iframe) > div:first-child{display:none !important;}
+div[role="dialog"]:has(iframe) > div{padding:0 !important;}
+div[role="dialog"]:has(iframe) iframe{display:block;background:transparent;}
+div[role="dialog"]:has(iframe) > button[aria-label="Close"]{position:absolute;top:-6px;right:6px;z-index:2;width:40px;height:40px;border-radius:50%;
+  background:#fff !important;color:var(--ink);display:flex;align-items:center;justify-content:center;padding:0;
+  box-shadow:0 8px 20px -8px rgba(0,0,0,.45);transition:transform .2s;}
+div[role="dialog"]:has(iframe) > button[aria-label="Close"]:hover{transform:rotate(90deg);}
 </style>
 """
 
@@ -318,7 +326,7 @@ def analyse(data: bytes, arch: str, _net, _device):
 
 @st.dialog("Pneumonia awareness", width="large")
 def brochure():
-    components.html(BROCHURE.read_text(encoding="utf-8"), height=580, scrolling=False)
+    components.html(BROCHURE.read_text(encoding="utf-8"), height=600, scrolling=False)
 
 
 def uploader():
