@@ -7,6 +7,7 @@ from pathlib import Path
 
 import numpy as np
 import streamlit as st
+import streamlit.components.v1 as components
 import torch
 from matplotlib import colormaps
 from PIL import Image
@@ -17,6 +18,7 @@ from model import load_checkpoint
 
 CKPT = "outputs/model.pt"
 BORDERLINE = 0.10
+BROCHURE = Path(__file__).parent / "assets" / "brochure.html"
 
 st.set_page_config(page_title="Pneumonia X-ray Screening", page_icon="🫁",
                    layout="wide", initial_sidebar_state="collapsed")
@@ -180,6 +182,14 @@ div.st-key-hero [data-testid="stFileUploaderDropzone"] button{padding:10px 26px;
 .row:last-child{border-bottom:none;} .row span{color:var(--faint);} .row b{color:var(--ink);font-weight:600;}
 .alert{display:flex;align-items:center;gap:8px;font-size:12.5px;font-weight:500;border-radius:10px;padding:9px 12px;border:1px solid;}
 .alert.warn{background:var(--warn-bg);border-color:var(--warn-line);color:var(--warn);}
+
+/* ---------- awareness booklet ---------- */
+div.st-key-learn button{justify-content:flex-start;gap:6px;padding:11px 14px;border-radius:12px;border:none;color:#fff;
+  background:linear-gradient(135deg,#0B3B44,#0E8A94);box-shadow:0 10px 22px -12px rgba(14,138,148,.9);transition:transform .15s,filter .15s;}
+div.st-key-learn button:hover, div.st-key-learn button:focus:not(:active){color:#fff;filter:brightness(1.08);transform:translateY(-1px);border:none;}
+div.st-key-learn button p{font-size:13px;font-weight:600;}
+div[role="dialog"]:has(iframe){width:min(860px,96vw) !important;max-width:none !important;background:#EEF2F2;border-radius:22px;}
+div[role="dialog"]:has(iframe) iframe{display:block;}
 </style>
 """
 
@@ -306,6 +316,11 @@ def analyse(data: bytes, arch: str, _net, _device):
     return to_data_uri(film), to_data_uri(cam_on_full(film, cam)), prob, img.size
 
 
+@st.dialog("Pneumonia awareness", width="large")
+def brochure():
+    components.html(BROCHURE.read_text(encoding="utf-8"), height=580, scrolling=False)
+
+
 def uploader():
     # Same key + args in both places, so the upload survives moving the widget
     # from the landing viewer into the Study panel.
@@ -367,8 +382,13 @@ with left:
         show(f"""<div><div class="sec" style="margin-bottom:12px"><span>03</span>Image guide</div>
         <div class="guide"><div class="g">{ICONS['frontal']}PA / AP</div>
         <div class="g">{ICONS['frame']}Full chest</div>
-        <div class="g">{ICONS['shield']}De-identified</div></div>
-        <div class="foot" style="margin-top:14px">{ICONS['info']}Not for diagnostic use</div></div>""")
+        <div class="g">{ICONS['shield']}De-identified</div></div></div>""")
+
+        show('<div class="sec"><span>04</span>Learn</div>')
+        if st.button("Pneumonia awareness booklet", key="learn", icon=":material/menu_book:",
+                     use_container_width=True):
+            brochure()
+        show(f'<div class="foot">{ICONS["info"]}Not for diagnostic use</div>')
 
 # --------------------------------------------------------------------------- #
 # Landing                                                                       #

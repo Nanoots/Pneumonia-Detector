@@ -23,3 +23,4 @@
 !external_validate.py
 !outputs/model.pt
 !.streamlit/config.toml
+!assets/brochure.html

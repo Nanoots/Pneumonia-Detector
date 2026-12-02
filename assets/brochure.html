@@ -1,0 +1,467 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,500;0,9..144,700;1,9..144,400;1,9..144,600&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --pw:330px; --ph:450px;
+  --desk:#EEF2F2; --ink:#0D2536; --muted:#5B6B7A; --faint:#8A99A8;
+  --teal:#0E8A94; --teal2:#13B5B1; --deep:#0B3B44; --coral:#E2674A;
+  --paper:#FCFAF6; --sand:#F4EADB; --sage:#DCEBE2; --blush:#FBE7DF; --mint:#E2F3F2;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;background:var(--desk);font-family:Inter,system-ui,-apple-system,'Segoe UI',sans-serif;color:var(--ink);
+  overflow:hidden;-webkit-font-smoothing:antialiased;user-select:none}
+.wrap{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px}
+.sizer{position:relative}
+.scene{position:absolute;left:0;top:0;width:calc(var(--pw)*2);height:var(--ph);transform-origin:0 0;cursor:pointer;perspective:1800px}
+.book{position:absolute;inset:0;perspective:2400px;transform:rotateX(5deg);
+  transition:transform 1s cubic-bezier(.65,.05,.35,1)}
+
+/* ---------- leaves built from nested strips (that's what lets a page curl) ---------- */
+.leaf{position:absolute;top:0;left:50%;width:var(--pw);height:100%;transform-style:preserve-3d}
+.s{position:absolute;top:0;left:0;height:100%;transform-style:preserve-3d;transform-origin:0 50%}
+.f{position:absolute;top:0;left:0;height:100%;overflow:hidden;backface-visibility:hidden;-webkit-backface-visibility:hidden}
+.f.b{transform:rotateY(180deg)}
+.sh{position:absolute;inset:0;background:#0A1C26;opacity:0;pointer-events:none}
+.pg{position:absolute;top:0;width:var(--pw);height:var(--ph);background:var(--paper);overflow:hidden}
+.pg.R{border-radius:0 7px 7px 0}
+.pg.L{border-radius:7px 0 0 7px}
+.pg.R:after,.pg.L:after{content:"";position:absolute;top:0;bottom:0;width:44px;pointer-events:none}
+.pg.R:after{left:0;background:linear-gradient(90deg,rgba(13,37,54,.16),rgba(13,37,54,.04) 40%,transparent)}
+.pg.L:after{right:0;background:linear-gradient(270deg,rgba(13,37,54,.16),rgba(13,37,54,.04) 40%,transparent)}
+
+/* page stacks + cast shadows */
+.stack{position:absolute;top:0;width:var(--pw);height:100%;background:var(--paper);opacity:0;transition:opacity .3s}
+.stack.r{left:50%;border-radius:0 7px 7px 0}
+.stack.l{left:0;border-radius:7px 0 0 7px}
+.cast{position:absolute;top:0;width:var(--pw);height:100%;z-index:40;opacity:0;pointer-events:none}
+.cast.r{left:50%;background:linear-gradient(90deg,rgba(10,28,38,.45),transparent 75%);border-radius:0 7px 7px 0}
+.cast.l{left:0;background:linear-gradient(270deg,rgba(10,28,38,.45),transparent 75%);border-radius:7px 0 0 7px}
+
+/* dog-ear hint */
+.peel{position:absolute;bottom:0;width:0;height:0;z-index:60;pointer-events:none;transition:width .35s ease,height .35s ease;
+  filter:drop-shadow(-2px -2px 3px rgba(13,37,54,.18))}
+.peel.r{right:0;border-radius:0 0 7px 0;background:linear-gradient(315deg,var(--desk) 50%,#fff 50%,#E9E2D6 100%)}
+.peel.l{left:0;border-radius:0 0 0 7px;background:linear-gradient(45deg,var(--desk) 50%,#fff 50%,#E9E2D6 100%);filter:drop-shadow(2px -2px 3px rgba(13,37,54,.18))}
+.scene:hover .peel.on{width:34px;height:34px}
+.peel.r.on.invite{animation:invite 2.6s ease-in-out infinite}
+@keyframes invite{0%,100%{width:0;height:0}45%,60%{width:30px;height:30px}}
+
+/* ---------- nav ---------- */
+.nav{display:flex;align-items:center;gap:18px}
+.nav button{width:40px;height:40px;border-radius:50%;border:1px solid #DDE5E8;background:#fff;color:var(--ink);cursor:pointer;
+  display:flex;align-items:center;justify-content:center;box-shadow:0 6px 16px -8px rgba(13,37,54,.35);transition:all .2s}
+.nav button:hover:not(:disabled){background:var(--teal);color:#fff;border-color:var(--teal);transform:translateY(-1px)}
+.nav button:disabled{opacity:.35;cursor:default}
+.mid{display:flex;flex-direction:column;align-items:center;gap:7px;min-width:170px}
+.lbl{font-family:Fraunces,serif;font-style:italic;font-size:15px;color:var(--ink)}
+.dots{display:flex;gap:6px}
+.dots i{width:6px;height:6px;border-radius:3px;background:#C9D4D9;transition:all .35s}
+.dots i.on{width:20px;background:var(--teal)}
+.hint{font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--faint)}
+
+/* ---------- page typography ---------- */
+.serif{font-family:Fraunces,Georgia,serif}
+.tx{padding:32px 30px 0 34px;height:100%;display:flex;flex-direction:column;gap:11px;position:relative}
+.kick{display:flex;align-items:center;gap:9px;font-size:9.5px;font-weight:700;letter-spacing:.18em;text-transform:uppercase;color:var(--teal)}
+.kick b{font-family:Fraunces,serif;font-size:14px;letter-spacing:0;color:var(--coral);font-weight:600}
+.kick:after{content:"";flex:1;height:1px;background:#E6DFD3}
+h2{font-family:Fraunces,Georgia,serif;font-weight:600;font-size:25px;line-height:1.08;letter-spacing:-.015em;color:var(--ink)}
+h2 em{font-style:italic;color:var(--teal);font-weight:500}
+.lead{font-size:12px;line-height:1.55;color:var(--muted)}
+.note{font-size:11px;line-height:1.5;color:var(--faint);font-style:italic}
+.wm{position:absolute;right:-6px;bottom:6px;font-family:Fraunces,serif;font-size:150px;font-weight:700;line-height:1;color:rgba(14,138,148,.06);pointer-events:none}
+.pf{position:absolute;left:34px;right:30px;bottom:16px;display:flex;justify-content:space-between;font-size:9.5px;letter-spacing:.12em;
+  text-transform:uppercase;color:#B3BCC4}
+.sub{font-size:9.5px;font-weight:700;letter-spacing:.16em;text-transform:uppercase;color:var(--faint);margin-top:2px}
+
+.stat{display:flex;align-items:center;gap:14px;padding:11px 0;border-top:1px solid #ECE5DA}
+.stat:last-of-type{border-bottom:1px solid #ECE5DA}
+.num{font-family:Fraunces,serif;font-size:30px;font-weight:700;color:var(--coral);min-width:78px;letter-spacing:-.02em}
+.stat div:last-child{font-size:12px;line-height:1.4;color:var(--ink);font-weight:500}
+.stat small{display:block;font-size:9.5px;color:var(--faint);letter-spacing:.1em;margin-top:2px}
+
+.list{list-style:none;display:flex;flex-direction:column;gap:7px}
+.list li{display:flex;gap:12px;align-items:flex-start}
+.list svg{flex:none;margin-top:1px}
+.list b{display:block;font-size:12.5px;font-weight:600}
+.list span{font-size:11.5px;color:var(--muted);line-height:1.45}
+.tags{display:flex;flex-wrap:wrap;gap:6px}
+.tags span{font-size:10.5px;font-weight:500;color:var(--deep);background:var(--mint);border-radius:999px;padding:4px 10px}
+
+.grid4{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.tile{display:flex;align-items:center;gap:9px;background:#FFF;border:1px solid #F0E7DC;border-radius:10px;padding:10px;font-size:11.5px;font-weight:600;line-height:1.25}
+.tile i{flex:none;width:30px;height:30px;border-radius:8px;background:var(--blush);display:flex;align-items:center;justify-content:center}
+.urgent{border-radius:12px;background:var(--coral);color:#fff;padding:13px 14px;font-size:11.5px;line-height:1.5}
+.urgent b{display:block;font-family:Fraunces,serif;font-size:15px;font-style:italic;font-weight:600;margin-bottom:3px}
+
+.steps{list-style:none;display:flex;flex-direction:column}
+.steps li{display:flex;gap:14px;align-items:flex-start;padding:8px 0;border-top:1px solid #ECE5DA}
+.steps li:last-child{border-bottom:1px solid #ECE5DA}
+.steps .n{flex:none;width:26px;height:26px;border-radius:50%;background:var(--teal);color:#fff;font-family:Fraunces,serif;font-weight:600;
+  font-size:13px;display:flex;align-items:center;justify-content:center}
+.steps b{display:block;font-size:12.5px;font-weight:600;margin-bottom:1px}
+.steps span{font-size:11.5px;color:var(--muted);line-height:1.45}
+
+.rx{display:flex;flex-direction:column;gap:7px}
+.rx div{display:flex;align-items:center;gap:12px;background:#fff;border:1px solid #ECE5DA;border-radius:10px;padding:9px 12px}
+.rx b{flex:none;width:66px;font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--teal)}
+.rx span{font-size:11.5px;color:var(--ink);line-height:1.4}
+.tl{position:relative;display:grid;grid-template-columns:repeat(4,1fr);gap:4px;padding-top:16px}
+.tl:before{content:"";position:absolute;top:5px;left:12%;right:12%;height:2px;background:linear-gradient(90deg,var(--coral),var(--teal2))}
+.tl div{position:relative;text-align:center;font-size:10px;line-height:1.35;color:var(--muted)}
+.tl div:before{content:"";position:absolute;top:-16px;left:50%;width:12px;height:12px;margin-left:-6px;border-radius:50%;background:#fff;border:2.5px solid var(--teal)}
+.tl b{display:block;font-family:Fraunces,serif;font-size:13px;color:var(--ink);font-weight:600}
+
+/* art pages */
+.art{position:relative;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center}
+.art svg{width:86%}
+.cap{position:absolute;left:30px;right:34px;bottom:18px;display:flex;justify-content:space-between;align-items:baseline;
+  font-family:Fraunces,serif;font-style:italic;font-size:12px;color:rgba(13,37,54,.6)}
+.cap span:last-child{font-family:Inter,sans-serif;font-style:normal;font-size:9.5px;letter-spacing:.12em;color:rgba(13,37,54,.35)}
+
+/* covers */
+.cover{height:100%;position:relative;color:#F4EADB;display:flex;flex-direction:column;align-items:center;padding:34px 28px 26px;
+  background:radial-gradient(300px 260px at 50% 42%,#13707A 0,transparent 70%),linear-gradient(165deg,#0F5862 0%,#0B3B44 60%,#082A31 100%)}
+.cover:before{content:"";position:absolute;left:0;top:0;bottom:0;width:14px;background:linear-gradient(90deg,rgba(0,0,0,.35),rgba(255,255,255,.08) 60%,transparent)}
+.cover .k{font-size:9.5px;letter-spacing:.32em;text-transform:uppercase;opacity:.7}
+.cover svg{width:190px;margin:6px 0 0}
+.cover h1{font-family:Fraunces,serif;font-weight:500;font-style:italic;font-size:44px;line-height:.95;letter-spacing:-.02em;text-align:center;margin-top:4px}
+.cover h1 span{color:#5FD3C8}
+.cover p{font-size:11.5px;line-height:1.5;text-align:center;opacity:.75;max-width:230px;margin-top:10px}
+.cover .ft{margin-top:auto;display:flex;align-items:center;gap:10px;font-size:9px;letter-spacing:.2em;text-transform:uppercase;opacity:.55}
+.cover .ft:before,.cover .ft:after{content:"";width:26px;height:1px;background:currentColor}
+.cover.back:before{left:auto;right:0;background:linear-gradient(270deg,rgba(0,0,0,.35),rgba(255,255,255,.08) 60%,transparent)}
+.cover.back{justify-content:center;gap:4px}
+.cover.back svg{width:130px;margin:0 0 8px}
+.cover.back h3{font-family:Fraunces,serif;font-style:italic;font-weight:500;font-size:30px;line-height:1.05;text-align:center}
+.cover.back .day{margin-top:14px;padding:7px 14px;border:1px solid rgba(244,234,219,.3);border-radius:999px;font-size:10.5px;letter-spacing:.08em}
+.cover.back small{position:absolute;bottom:24px;left:34px;right:34px;text-align:center;font-size:9.5px;line-height:1.5;opacity:.5}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="sizer" id="sizer"><div class="scene" id="scene"><div class="book" id="book">
+    <div class="stack l" id="stackL"></div><div class="stack r" id="stackR"></div>
+    <div class="cast l" id="castL"></div><div class="cast r" id="castR"></div>
+    <div class="peel l" id="peelL"></div><div class="peel r" id="peelR"></div>
+  </div></div></div>
+  <div class="nav">
+    <button id="prev" aria-label="Previous page"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>
+    <div class="mid"><div class="lbl" id="lbl">Cover</div><div class="dots" id="dots"></div></div>
+    <button id="next" aria-label="Next page"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg></button>
+  </div>
+  <div class="hint">Click a page or use ← → to turn</div>
+</div>
+
+<script>
+const PW = 330, PH = 450, N = 10, W = PW / N;
+
+/* ------------------------------------------------------------------ art */
+function rng(seed){return function(){seed|=0;seed=seed+0x6D2B79F5|0;let t=Math.imul(seed^seed>>>15,1|seed);
+  t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};}
+
+// Lungs drawn as two trees: the bronchi are branches, the alveoli are leaves.
+function treeLungs(seed, n){
+  const R = rng(seed);
+  const pal = ['#13B5B1','#5FD3C8','#9CC5B4','#CFE8DF','#F4EADB','#5FD3C8','#13B5B1','#E2674A'];
+  const br = `<path d="M90 124C78 132 66 140 56 152M90 124C88 144 84 162 76 186M90 124C96 140 100 158 100 178M70 142C66 126 62 112 60 98M82 160C70 168 60 176 52 190" stroke-width="2.4"/>
+              <path d="M120 96C112 102 100 108 90 124" stroke-width="4"/>`;
+  let leaves = '';
+  for (const cx of [78, 162]){
+    for (let k = 0; k < n; k++){
+      let x, y, tries = 0;
+      do { x = cx + (R()*2-1)*46; y = 70 + R()*144; tries++; }
+      while (tries < 60 && !(((x-cx)/46)**2 + ((y-144)/72)**2 < 1 && Math.abs(x-120) > 11));
+      const r = 2.5 + R()*7, c = pal[Math.floor(R()*pal.length)];
+      leaves += `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${r.toFixed(1)}" fill="${c}" opacity="${(.5+R()*.45).toFixed(2)}"/>`;
+    }
+  }
+  return `<svg viewBox="0 0 240 240" fill="none" stroke-linecap="round">
+    <g stroke="#F4EADB" opacity=".85">${br}<g transform="translate(240 0) scale(-1 1)">${br}</g>
+    <path d="M120 22V96" stroke-width="5"/></g>${leaves}</svg>`;
+}
+
+function alveoliArt(){
+  const off = [[-12,-24],[12,-24],[-24,-2],[0,-2],[24,-2],[-12,20],[12,20],[0,42]];
+  const cluster = (cx, cy, sick) => off.map(([dx,dy],i) => {
+    const x = cx+dx, y = cy+dy;
+    if (!sick) return `<circle cx="${x}" cy="${y}" r="12" fill="#FCFAF6" stroke="#0E8A94" stroke-width="2.2"/>
+      <circle cx="${x-3}" cy="${y-3}" r="2.5" fill="#13B5B1" opacity=".35"/>`;
+    return `<circle cx="${x}" cy="${y}" r="12" fill="#E2674A" opacity=".88" stroke="#C2492E" stroke-width="2.2"/>
+      <circle cx="${x-3+(i%3)}" cy="${y+2}" r="${2+(i%2)}" fill="#fff" opacity=".55"/><circle cx="${x+4}" cy="${y-4}" r="1.6" fill="#fff" opacity=".5"/>`;
+  }).join('');
+  return `<svg viewBox="0 0 240 250" fill="none" stroke-linecap="round">
+    <path d="M120 14V66M120 66C104 76 86 88 72 104V118M120 66C136 76 154 88 168 104V118" stroke="#C9A98A" stroke-width="5"/>
+    ${cluster(72,140,false)}${cluster(168,140,true)}
+    <g font-family="Fraunces,serif" font-style="italic" font-size="14" fill="#0D2536" opacity=".65" text-anchor="middle">
+    <text x="72" y="222">healthy</text><text x="168" y="222">inflamed</text></g>
+    <path d="M62 236h20M158 236h20" stroke="#0D2536" stroke-opacity=".2"/></svg>`;
+}
+
+function microbesArt(){
+  const R = rng(7); let dots = '';
+  for (let i = 0; i < 26; i++) dots += `<circle cx="${(R()*240).toFixed(0)}" cy="${(R()*240).toFixed(0)}" r="${(1+R()*2).toFixed(1)}" fill="#5B7F6E" opacity=".25"/>`;
+  let spikes = '';
+  for (let i = 0; i < 12; i++){ const a = i/12*Math.PI*2, c = Math.cos(a), s = Math.sin(a);
+    spikes += `<line x1="${(160+c*26).toFixed(1)}" y1="${(132+s*26).toFixed(1)}" x2="${(160+c*38).toFixed(1)}" y2="${(132+s*38).toFixed(1)}"/>
+               <circle cx="${(160+c*41).toFixed(1)}" cy="${(132+s*41).toFixed(1)}" r="4.2" fill="#E2674A" stroke="none"/>`; }
+  return `<svg viewBox="0 0 240 240" fill="none" stroke-linecap="round" stroke-linejoin="round">${dots}
+    <g transform="translate(78 70) rotate(-24)">
+      <path d="M34 0c14 0 14 10 26 10s12-10 24-10" stroke="#0E8A94" stroke-width="2.2"/>
+      <rect x="-36" y="-16" width="72" height="32" rx="16" fill="#0E8A94"/>
+      <rect x="-24" y="-7" width="40" height="14" rx="7" fill="#13B5B1" opacity=".7"/>
+      <g stroke="#0E8A94" stroke-width="1.8"><path d="M-20 -16v-7M0 -16v-8M20 -16v-7M-20 16v7M0 16v8M20 16v7"/></g></g>
+    <g stroke="#E2674A" stroke-width="3">${spikes}</g>
+    <circle cx="160" cy="132" r="27" fill="#E2674A"/><circle cx="152" cy="124" r="5" fill="#fff" opacity=".35"/>
+    <circle cx="168" cy="140" r="3.5" fill="#fff" opacity=".3"/><circle cx="148" cy="142" r="2.5" fill="#fff" opacity=".3"/>
+    <g stroke="#5B7F6E" stroke-width="2.6"><path d="M40 214C56 204 66 196 74 178M74 178C78 166 88 160 96 150M74 178C84 180 96 184 104 196M58 204C52 194 50 186 52 176"/></g>
+    <g fill="#F4EADB" stroke="#5B7F6E" stroke-width="2.2"><circle cx="99" cy="145" r="8"/><circle cx="107" cy="201" r="7"/><circle cx="51" cy="170" r="7.5"/><circle cx="111" cy="136" r="5"/></g>
+    <g font-family="Fraunces,serif" font-style="italic" font-size="13" fill="#0D2536" opacity=".6">
+    <text x="40" y="34">bacteria</text><text x="176" y="196">virus</text><text x="122" y="222">fungi</text></g></svg>`;
+}
+
+function breathArt(){
+  return `<svg viewBox="0 0 240 240" fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <g stroke="#E2674A" fill="none"><circle cx="120" cy="128" r="100" stroke-opacity=".08" stroke-width="10"/>
+    <circle cx="120" cy="128" r="80" stroke-opacity=".14" stroke-width="2" stroke-dasharray="3 7"/>
+    <circle cx="120" cy="128" r="62" stroke-opacity=".22" stroke-width="2"/></g>
+    <g stroke="#E2674A" stroke-width="3">
+      <path fill="#E2674A" fill-opacity=".14" d="M112 92C98 82 80 92 74 118C68 144 70 164 81 170C93 176 108 168 112 154Z"/>
+      <path fill="#E2674A" fill-opacity=".14" d="M128 92C142 82 160 92 166 118C172 144 170 164 159 170C147 176 132 168 128 154Z"/>
+      <path d="M120 62V106M120 106Q112 110 104 120M120 106Q128 110 136 120"/></g>
+    <g fill="#E2674A"><circle cx="92" cy="140" r="6" opacity=".55"/><circle cx="84" cy="126" r="3.5" opacity=".45"/><circle cx="99" cy="156" r="4" opacity=".4"/></g>
+    <g transform="translate(192 52) rotate(18)">
+      <rect x="-7" y="-30" width="14" height="44" rx="7" fill="#fff" stroke="#0D2536" stroke-width="2"/>
+      <rect x="-3" y="-16" width="6" height="30" rx="3" fill="#E2674A"/>
+      <circle cy="20" r="10" fill="#E2674A" stroke="#0D2536" stroke-width="2"/></g>
+    <g stroke="#0E8A94" stroke-width="2.4" opacity=".7"><path d="M24 66c8-6 16 6 24 0s16 6 24 0"/><path d="M18 82c8-6 16 6 24 0s16 6 24 0"/></g></svg>`;
+}
+
+function shieldArt(){
+  const b = [[44,60,14],[200,70,10],[34,170,9],[206,168,16],[186,214,7],[58,214,11],[120,24,6]].map(([x,y,r]) =>
+    `<circle cx="${x}" cy="${y}" r="${r}" fill="#fff" fill-opacity=".55" stroke="#13B5B1" stroke-width="1.8"/>
+     <path d="M${x-r*.5} ${y-r*.1}a${r*.5} ${r*.5} 0 0 1 ${r*.45}-${r*.45}" stroke="#fff" stroke-width="1.6"/>`).join('');
+  return `<svg viewBox="0 0 240 240" fill="none" stroke-linecap="round" stroke-linejoin="round">${b}
+    <path d="M120 38L180 60V116C180 160 152 190 120 204C88 190 60 160 60 116V60Z" fill="#0E8A94"/>
+    <path d="M120 38L180 60V116C180 160 152 190 120 204Z" fill="#0B3B44" opacity=".25"/>
+    <path d="M118 168C94 150 94 112 140 92C150 128 142 154 118 168Z" fill="#E2F3F2"/>
+    <path d="M118 168C122 140 128 118 140 92" stroke="#0E8A94" stroke-width="2.2"/>
+    <g transform="translate(176 150) rotate(-40)"><rect x="-6" y="-26" width="12" height="38" rx="2" fill="#fff" stroke="#0D2536" stroke-width="2"/>
+    <rect x="-6" y="-8" width="12" height="20" fill="#E2674A" opacity=".8"/><path d="M0 12v14M-8 -26h16M0 -26v-8" stroke="#0D2536" stroke-width="2"/></g></svg>`;
+}
+
+function sunriseArt(){
+  return `<svg viewBox="0 0 240 330" preserveAspectRatio="xMidYMax slice" style="position:absolute;inset:0;width:100%;height:100%" fill="none" stroke-linecap="round">
+    <circle cx="124" cy="168" r="54" fill="#F2A27E"/><circle cx="124" cy="168" r="78" fill="#F2A27E" opacity=".18"/>
+    <g stroke="#0D2536" stroke-width="1.6" opacity=".45"><path d="M58 72l6 5 6-5M80 58l5 4 5-4M176 86l5 4 5-4"/></g>
+    <path d="M0 214C60 180 128 192 240 168V330H0Z" fill="#9CC5B4"/>
+    <path d="M0 244C80 214 150 228 240 206V330H0Z" fill="#13B5B1" opacity=".9"/>
+    <path d="M0 276C70 258 170 266 240 250V330H0Z" fill="#0E5A63"/>
+    <path d="M150 262C150 246 151 236 150 222" stroke="#F4EADB" stroke-width="2.4"/>
+    <path d="M150 234C138 234 130 226 128 214C140 214 148 220 150 234Z" fill="#F4EADB"/>
+    <path d="M150 228C162 226 170 218 172 206C160 206 152 214 150 228Z" fill="#5FD3C8"/></svg>`;
+}
+
+/* ------------------------------------------------------------------ icons */
+const ic = {
+  drop:'<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#E2674A" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.5 6-11 6-11z"/></svg>',
+  temp:'<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#E2674A" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 14V5a2 2 0 1 1 4 0v9a4 4 0 1 1-4 0z"/></svg>',
+  wind:'<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#E2674A" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8h10a3 3 0 1 0-3-3M3 12h15a3 3 0 1 1-3 3M3 16h7"/></svg>',
+  pulse:'<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#E2674A" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h4l2-5 3 10 2-5h7"/></svg>',
+  bact:'<svg width="26" height="26" viewBox="0 0 26 26"><rect x="3" y="8" width="20" height="10" rx="5" fill="#0E8A94"/><rect x="8" y="11" width="9" height="4" rx="2" fill="#13B5B1"/></svg>',
+  vir:'<svg width="26" height="26" viewBox="0 0 26 26" stroke="#E2674A" stroke-width="2" stroke-linecap="round"><path d="M13 3v4M13 19v4M3 13h4M19 13h4M6 6l3 3M17 17l3 3M20 6l-3 3M6 20l3-3"/><circle cx="13" cy="13" r="6" fill="#E2674A"/></svg>',
+  fung:'<svg width="26" height="26" viewBox="0 0 26 26" fill="#F4EADB" stroke="#5B7F6E" stroke-width="2"><path d="M5 22c4-3 6-6 7-11M12 11c2-2 5-3 8-3" fill="none"/><circle cx="12" cy="9" r="4"/><circle cx="20" cy="8" r="3"/></svg>'
+};
+
+/* ------------------------------------------------------------------ pages */
+const foot = n => `<div class="pf"><span>Breathe easy</span><span>${n}</span></div>`;
+const cap = (t, n, light) => `<div class="cap" ${light ? 'style="color:rgba(252,250,246,.85)"' : ''}><span>${t}</span><span ${light ? 'style="color:rgba(252,250,246,.55)"' : ''}>${n}</span></div>`;
+
+const P = {
+  cover: {bg:'', html:`<div class="cover"><div class="k">A pocket guide</div>${treeLungs(11, 70)}
+    <h1>Breathe<br><span>easy.</span></h1><p>Understanding pneumonia — what it is, how it spreads, and how to stop it.</p>
+    <div class="ft">Awareness series</div></div>`},
+
+  natureArt: {html:`<div class="art" style="background:var(--sand)">${alveoliArt()}${cap('fig. 1 — the air sacs','02')}</div>`},
+  nature: {html:`<div class="tx"><div class="wm">01</div><div class="kick"><b>01</b>The nature</div>
+    <h2>An infection that <em>floods</em> the lungs</h2>
+    <p class="lead">Pneumonia inflames the tiny air sacs of the lungs, the alveoli. They fill with fluid or pus, so every breath delivers less oxygen.</p>
+    <div><div class="stat"><div class="num">No.1</div><div>infectious killer of children worldwide<small>WHO</small></div></div>
+    <div class="stat"><div class="num">740k</div><div>children under five lost to it in 2019<small>WHO</small></div></div></div>
+    <p class="note">It can affect anyone, and ranges from a mild “walking pneumonia” to a life-threatening illness.</p>${foot('03')}</div>`},
+
+  causesArt: {html:`<div class="art" style="background:var(--sage)">${microbesArt()}${cap('fig. 2 — the usual suspects','04')}</div>`},
+  causes: {html:`<div class="tx"><div class="wm">02</div><div class="kick"><b>02</b>Causes</div>
+    <h2>Tiny invaders, carried on a <em>breath</em></h2>
+    <p class="lead">Germs reach the lungs in droplets from a cough or sneeze.</p>
+    <ul class="list">
+      <li>${ic.bact}<div><b>Bacteria</b><span><i>Streptococcus pneumoniae</i> is the most common cause.</span></div></li>
+      <li>${ic.vir}<div><b>Viruses</b><span>Flu, RSV and COVID-19.</span></div></li>
+      <li>${ic.fung}<div><b>Fungi</b><span>Mostly when immunity is weak.</span></div></li></ul>
+    <div class="sub">Higher risk</div>
+    <div class="tags"><span>Young children</span><span>Over 65</span><span>Smokers</span><span>Chronic illness</span><span>Indoor smoke</span></div>
+    ${foot('05')}</div>`},
+
+  signsArt: {html:`<div class="art" style="background:var(--blush)">${breathArt()}${cap('fig. 3 — every breath, harder','06')}</div>`},
+  signs: {html:`<div class="tx"><div class="wm">03</div><div class="kick"><b>03</b>Warning signs</div>
+    <h2>Listen to your <em>breath</em></h2>
+    <div class="grid4"><div class="tile"><i>${ic.drop}</i>Cough with phlegm</div><div class="tile"><i>${ic.temp}</i>Fever &amp; chills</div>
+      <div class="tile"><i>${ic.wind}</i>Fast, hard breathing</div><div class="tile"><i>${ic.pulse}</i>Chest pain on breathing</div></div>
+    <p class="note">Older adults may instead show confusion or a lower-than-normal temperature.</p>
+    <div class="urgent"><b>Get help now</b>if lips turn blue, breathing is a struggle, someone becomes confused, or a child’s lower chest sinks in with each breath.</div>
+    ${foot('07')}</div>`},
+
+  shieldArt: {html:`<div class="art" style="background:var(--mint)">${shieldArt()}${cap('fig. 4 — your first line of defence','08')}</div>`},
+  prevent: {html:`<div class="tx"><div class="wm">04</div><div class="kick"><b>04</b>Prevention</div>
+    <h2>Most cases can be <em>prevented</em></h2>
+    <ol class="steps">
+      <li><span class="n">1</span><div><b>Vaccinate</b><span>Pneumococcal, flu, Hib, measles, pertussis, COVID-19.</span></div></li>
+      <li><span class="n">2</span><div><b>Wash hands</b><span>Soap and water, often. Cover coughs.</span></div></li>
+      <li><span class="n">3</span><div><b>Clear the air</b><span>No smoking. Ventilate cooking smoke.</span></div></li>
+      <li><span class="n">4</span><div><b>Feed well</b><span>Breastfeed babies for six months.</span></div></li></ol>
+    ${foot('09')}</div>`},
+
+  cureArt: {html:`<div class="art" style="background:linear-gradient(180deg,#FDF1E4,#F9DCC8)">${sunriseArt()}${cap('fig. 5 — recovery','10', true)}</div>`},
+  cure: {html:`<div class="tx"><div class="wm">05</div><div class="kick"><b>05</b>Treatment</div>
+    <h2>Yes, it can be <em>cured</em></h2>
+    <p class="lead">Most people recover fully. Care depends on the cause, so see a doctor early.</p>
+    <div class="rx"><div><b>Bacterial</b><span>Antibiotics, taken for the full course as prescribed.</span></div>
+      <div><b>Viral</b><span>Rest and fluids; sometimes antivirals.</span></div>
+      <div><b>Severe</b><span>Hospital care and oxygen.</span></div></div>
+    <div class="sub">Road to recovery</div>
+    <div class="tl"><div><b>1 wk</b>fever fades</div><div><b>4 wks</b>chest eases</div><div><b>6 wks</b>cough settles</div><div><b>3–6 mo</b>back to normal</div></div>
+    ${foot('11')}</div>`},
+
+  backCover: {html:`<div class="cover back">${treeLungs(29, 40)}<h3>Every breath<br>counts.</h3>
+    <div class="day">12 November · World Pneumonia Day</div>
+    <small>For awareness only, not medical advice. If you are worried about your breathing, see a health professional.</small></div>`}
+};
+
+// Each leaf: [front = right-hand page, back = left-hand page once turned]
+const LEAVES = [
+  {front:P.cover,  back:P.natureArt, curl:.25},
+  {front:P.nature, back:P.causesArt, curl:1},
+  {front:P.causes, back:P.signsArt,  curl:1},
+  {front:P.signs,  back:P.shieldArt, curl:1},
+  {front:P.prevent,back:P.cureArt,   curl:1},
+  {front:P.cure,   back:P.backCover, curl:.25},
+];
+const LABELS = ['Cover','The nature','Causes','Warning signs','Prevention','Treatment','Back cover'];
+const L = LEAVES.length;
+
+/* ------------------------------------------------------------------ build */
+const book = document.getElementById('book');
+const leaves = LEAVES.map(def => {
+  const el = document.createElement('div'); el.className = 'leaf';
+  let parent = el; const strips = [];
+  for (let i = 0; i < N; i++){
+    const s = document.createElement('div'); s.className = 's';
+    s.style.width = W + 'px'; if (i) s.style.left = W + 'px';
+    const f = document.createElement('div'); f.className = 'f'; f.style.width = (W + .6) + 'px';
+    f.innerHTML = `<div class="pg R" style="left:${-i*W}px">${def.front.html}</div><i class="sh"></i>`;
+    const b = document.createElement('div'); b.className = 'f b'; b.style.width = (W + .6) + 'px';
+    b.style.transformOrigin = `${W/2}px 50%`;
+    b.innerHTML = `<div class="pg L" style="left:${-(N-1-i)*W}px">${def.back.html}</div><i class="sh"></i>`;
+    s.append(f, b); parent.appendChild(s); parent = s;
+    strips.push({s, fs:f.lastChild, bs:b.lastChild});
+  }
+  book.appendChild(el);
+  return {el, strips, curl:def.curl};
+});
+
+// Spine angle S and free-edge angle E; strips in between bend progressively → curl.
+function pose(leaf, S, E){
+  let prev = 0;
+  leaf.strips.forEach((st, i) => {
+    const k = Math.pow(i/(N-1), 1.6), a = S + (E - S)*k;
+    st.s.style.transform = `rotateY(${(a - prev).toFixed(3)}deg)`; prev = a;
+    const dark = (1 - Math.abs(Math.cos(a*Math.PI/180))) * .5;
+    st.fs.style.opacity = dark.toFixed(3); st.bs.style.opacity = dark.toFixed(3);
+  });
+}
+
+/* ------------------------------------------------------------------ state */
+let state = 0, busy = false;
+const $ = id => document.getElementById(id);
+const dots = $('dots'); dots.innerHTML = LABELS.map(() => '<i></i>').join('');
+
+function stackShadow(n, side){
+  const sh = [];
+  for (let k = 1; k <= Math.min(n, 5); k++) sh.push(`${side*k*1.1}px ${k*.8}px 0 ${k%2 ? '#E4DCCF' : '#FAF7F1'}`);
+  sh.push(`${side*6}px 24px 40px -14px rgba(13,37,54,.45)`);
+  return sh.join(',');
+}
+
+function layout(){
+  leaves.forEach((lf, i) => { lf.el.style.zIndex = i < state ? 10 + i : 10 + (L - i); });
+  const shift = state === 0 ? -PW/2 : state === L ? PW/2 : 0;
+  book.style.transform = `translateX(${shift}px) rotateX(5deg)`;
+  const nl = state, nr = L - state;
+  $('stackL').style.opacity = nl ? 1 : 0; $('stackL').style.boxShadow = stackShadow(nl, -1);
+  $('stackR').style.opacity = nr ? 1 : 0; $('stackR').style.boxShadow = stackShadow(nr, 1);
+  $('peelR').classList.toggle('on', state < L); $('peelR').classList.toggle('invite', state === 0);
+  $('peelL').classList.toggle('on', state > 0);
+  $('prev').disabled = state === 0; $('next').disabled = state === L;
+  $('lbl').textContent = LABELS[state];
+  [...dots.children].forEach((d, i) => d.classList.toggle('on', i === state));
+}
+
+const ease = t => t < .5 ? 4*t*t*t : 1 - Math.pow(-2*t + 2, 3)/2;
+const clamp = t => Math.max(0, Math.min(1, t));
+const DUR = matchMedia('(prefers-reduced-motion: reduce)').matches ? 350 : 1150;
+
+function turn(dir){
+  if (busy || (dir > 0 && state >= L) || (dir < 0 && state <= 0)) return;
+  busy = true;
+  const idx = dir > 0 ? state : state - 1, leaf = leaves[idx];
+  const A0 = dir > 0 ? 0 : -180, A1 = dir > 0 ? -180 : 0;
+  const underR = (L - idx - 1) > 0, underL = idx > 0;   // pages left beneath on each side
+  leaf.el.style.zIndex = 50;
+  state += dir;
+  const shift = state === 0 ? -PW/2 : state === L ? PW/2 : 0;
+  book.style.transform = `translateX(${shift}px) rotateX(5deg)`;
+  const t0 = performance.now();
+  (function frame(now){
+    const t = clamp((now - t0)/DUR), base = ease(t);
+    const lead = ease(clamp(t/.78)), lag = ease(clamp((t - .22)/.78)), c = leaf.curl;
+    const sp = base + (lag - base)*c, ep = base + (lead - base)*c;
+    pose(leaf, A0 + (A1 - A0)*sp, A0 + (A1 - A0)*ep);
+    const m = A0 + (A1 - A0)*base, lift = Math.sin(-m*Math.PI/180);
+    $('castR').style.opacity = (m > -90 && underR ? lift*.55 : 0).toFixed(3);
+    $('castL').style.opacity = (m <= -90 && underL ? lift*.55 : 0).toFixed(3);
+    if (t < 1) requestAnimationFrame(frame);
+    else { busy = false; layout(); }
+  })(t0);
+}
+
+$('next').onclick = e => { e.stopPropagation(); turn(1); };
+$('prev').onclick = e => { e.stopPropagation(); turn(-1); };
+$('scene').addEventListener('click', e => {
+  if (state === 0) return turn(1);
+  if (state === L) return turn(-1);
+  const r = book.getBoundingClientRect();
+  turn(e.clientX > r.left + r.width/2 ? 1 : -1);
+});
+document.addEventListener('keydown', e => {
+  if (e.key === 'ArrowRight') turn(1);
+  if (e.key === 'ArrowLeft') turn(-1);
+});
+
+function fit(){
+  const s = Math.min(1, (innerWidth - 24)/(PW*2), (innerHeight - 110)/(PH + 20));
+  $('scene').style.transform = `scale(${s})`;
+  $('sizer').style.width = PW*2*s + 'px'; $('sizer').style.height = PH*s + 'px';
+}
+addEventListener('resize', fit);
+fit();
+leaves.forEach(lf => pose(lf, 0, 0));
+layout();
+try { window.focus(); } catch (e) {}
+</script>
+</body>
+</html>
