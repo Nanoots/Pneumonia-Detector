@@ -6,6 +6,7 @@ import io
 import json
 import math
 import os
+import time
 from pathlib import Path
 
 import numpy as np
@@ -188,9 +189,12 @@ div.st-key-hero [data-testid="stFileUploaderDropzone"] button{padding:10px 26px;
 .alert.warn{background:var(--warn-bg);border-color:var(--warn-line);color:var(--warn);}
 
 /* ---------- top-bar actions (booklet + RUO), pinned over the top bar's right side ---------- */
-[data-testid="stVerticalBlockBorderWrapper"]:has(> div > div.st-key-topact),
-[data-testid="stVerticalBlockBorderWrapper"]:has(> div.st-key-topact){position:absolute !important;top:14px;right:18px;z-index:20;width:auto !important;}
-div.st-key-topact{height:56px;display:flex;flex-direction:row !important;align-items:center;gap:8px !important;width:auto !important;}
+/* st-key-top holds the markdown bar plus the actions; the actions (or whatever wrapper this
+   Streamlit version puts round them) are pinned inside it, so no version-specific DOM is assumed. */
+div.st-key-top{position:relative;gap:0 !important;}
+div.st-key-top > :has(.st-key-topact), div.st-key-top > .st-key-topact{position:absolute !important;top:0;right:18px;
+  height:56px;z-index:20;width:auto !important;display:flex;align-items:center;}
+div.st-key-topact{display:flex;flex-direction:row !important;flex-wrap:nowrap;align-items:center;gap:8px !important;width:auto !important;}
 div.st-key-topact > div{width:auto !important;flex:none !important;}
 div.st-key-learn button{gap:4px;padding:5px 14px;min-height:0;border-radius:999px;border:none;color:#fff;
   background:linear-gradient(135deg,#0B3B44,#0E8A94);box-shadow:0 8px 18px -10px rgba(14,138,148,.9);transition:transform .15s,filter .15s;}
@@ -235,9 +239,8 @@ div.st-key-draft button p{font-size:13px;font-weight:600;}
   .block-container{padding:10px 12px 28px !important;}
   .topbar{height:auto;min-height:56px;padding:10px 12px;}
   .ecg{display:none;}
-  [data-testid="stVerticalBlockBorderWrapper"]:has(> div > div.st-key-topact),
-  [data-testid="stVerticalBlockBorderWrapper"]:has(> div.st-key-topact){position:static !important;}
-  div.st-key-topact{height:auto;flex-wrap:wrap;}
+  div.st-key-top > :has(.st-key-topact), div.st-key-top > .st-key-topact{position:static !important;height:auto;margin-top:10px;}
+  div.st-key-topact{flex-wrap:wrap;}
   div.st-key-study, .card{height:auto !important;min-height:0;overflow:visible;}
   .viewer{height:auto;}
   div.st-key-hero .viewer{height:var(--panel-h);}
@@ -417,6 +420,7 @@ COMMENTARY_SCHEMA = {
 }
 GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
 GEMINI_DEFAULT_MODEL = "gemini-flash-latest"  # alias that tracks Google's current free-tier Flash model
+GEMINI_FALLBACK_MODELS = ["gemini-flash-lite-latest"]  # lighter free model, separate capacity/quota
 
 
 class CommentaryError(Exception):
@@ -441,7 +445,8 @@ def draft_commentary(orig_uri: str, cam_uri: str, facts: str) -> dict:
     if not key:
         raise CommentaryError("AI commentary is not set up: add a free GEMINI_API_KEY "
                               "(aistudio.google.com/apikey) to the app's Streamlit secrets.")
-    model = _secret("GEMINI_MODEL") or GEMINI_DEFAULT_MODEL
+    primary = _secret("GEMINI_MODEL") or GEMINI_DEFAULT_MODEL
+    models = [primary] + [m for m in GEMINI_FALLBACK_MODELS if m != primary]
     body = {
         "systemInstruction": {"parts": [{"text": COMMENTARY_SYSTEM}]},
         "contents": [{"role": "user", "parts": [
@@ -451,21 +456,44 @@ def draft_commentary(orig_uri: str, cam_uri: str, facts: str) -> dict:
         ]}],
         "generationConfig": {"responseMimeType": "application/json", "responseSchema": COMMENTARY_SCHEMA},
     }
-    try:
-        r = requests.post(GEMINI_URL.format(model=model), json=body, timeout=90,
-                          headers={"x-goog-api-key": key})
-    except requests.RequestException as e:
-        raise CommentaryError("Could not reach the AI service. Check the connection and try again.") from e
-    if r.status_code == 429:
-        raise CommentaryError("The free AI quota is used up for now. Try again in a minute.")
-    if r.status_code in (400, 401, 403) and "API_KEY" in r.text:
-        raise CommentaryError("The GEMINI_API_KEY was rejected. Check the key in Streamlit secrets.")
-    if r.status_code == 404:
-        raise CommentaryError(f"AI model '{model}' not found. Set GEMINI_MODEL in Streamlit secrets.")
-    if not r.ok:
-        raise CommentaryError(f"AI service error ({r.status_code}). Try again.")
 
-    data = r.json()
+    # Free-tier models are often briefly overloaded (503) or out of quota (429): retry, then
+    # fall back to a lighter free model, which has its own capacity and quota.
+    problem = "busy"
+    for model in models:
+        for attempt in range(3):
+            try:
+                r = requests.post(GEMINI_URL.format(model=model), json=body, timeout=90,
+                                  headers={"x-goog-api-key": key})
+            except requests.RequestException:
+                problem = "network"
+                time.sleep(1.5)
+                continue
+            if r.status_code in (500, 502, 503, 504):
+                problem = "busy"
+                time.sleep(1.5 * (attempt + 1))
+                continue
+            if r.status_code == 429:
+                problem = "quota"
+                break
+            if r.status_code in (400, 401, 403) and "API_KEY" in r.text:
+                raise CommentaryError("The GEMINI_API_KEY was rejected. Check the key in Streamlit secrets.")
+            if r.status_code == 404:
+                problem = "model"
+                break
+            if not r.ok:
+                raise CommentaryError(f"AI service error ({r.status_code}). Try again.")
+            return _parse_commentary(r.json())
+
+    raise CommentaryError({
+        "busy": "Google's free AI is busy right now. Wait a moment and tap Draft again.",
+        "quota": "The free AI quota is used up for now. Try again in a few minutes.",
+        "network": "Could not reach the AI service. Check the connection and try again.",
+        "model": f"AI model '{primary}' not found. Set GEMINI_MODEL in Streamlit secrets.",
+    }[problem])
+
+
+def _parse_commentary(data: dict) -> dict:
     cands = data.get("candidates") or []
     if not cands or cands[0].get("finishReason") in ("SAFETY", "PROHIBITED_CONTENT", "BLOCKLIST"):
         raise CommentaryError("The AI declined to comment on this image.")
@@ -508,17 +536,17 @@ vm = ckpt.get("val_metrics", {})
 arch = html.escape(str(ckpt["arch"]))
 has_files = bool(st.session_state.get("films"))
 
-show(f"""<div class="topbar">{ECG}
-<div class="brand"><div class="logo">{LOGO}</div>
-<div><h1>Pneumonia X-ray Screening</h1><small>Chest radiograph AI triage</small></div></div>
-</div>""")
-
-# Booklet + RUO chip: a real button can't live inside the markdown top bar, so this
-# container is pinned over the bar's right-hand side with CSS (st-key-topact).
-with st.container(key="topact"):
-    if st.button("Pneumonia awareness booklet", key="learn", icon=":material/menu_book:"):
-        brochure()
-    show('<span class="chip ruo">Research use only</span>')
+# Booklet + RUO chip: a real button can't live inside the markdown top bar, so the bar and
+# the actions share a container (st-key-top) and CSS pins the actions over its right side.
+with st.container(key="top"):
+    show(f"""<div class="topbar">{ECG}
+    <div class="brand"><div class="logo">{LOGO}</div>
+    <div><h1>Pneumonia X-ray Screening</h1><small>Chest radiograph AI triage</small></div></div>
+    </div>""")
+    with st.container(key="topact"):
+        if st.button("Pneumonia awareness booklet", key="learn", icon=":material/menu_book:"):
+            brochure()
+        show('<span class="chip ruo">Research use only</span>')
 
 left, centre, right = st.columns([1, 2.35, 1.15], gap="medium")
 
