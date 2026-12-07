@@ -1,11 +1,15 @@
 """Streamlit front end: drop in a chest X-ray, get a verdict + heat map."""
 import base64
+import hashlib
 import html
 import io
+import json
 import math
+import os
 from pathlib import Path
 
 import numpy as np
+import requests
 import streamlit as st
 import streamlit.components.v1 as components
 import torch
@@ -45,7 +49,7 @@ html, body, [class*="css"], .stApp{font-family:'Inter',system-ui,-apple-system,'
 header[data-testid="stHeader"], footer, #MainMenu, [data-testid="stToolbar"],
 [data-testid="stDecoration"], [data-testid="stSidebar"], [data-testid="collapsedControl"]{display:none !important;}
 .block-container{padding:14px 24px 0 24px !important; max-width:100% !important;}
-@media (min-height:600px){
+@media (min-height:600px) and (min-width:641px){
   html, body, .stApp, [data-testid="stAppViewContainer"], [data-testid="stMain"]{overflow:hidden !important;}
 }
 [data-testid="stVerticalBlock"]{gap:14px;}
@@ -183,11 +187,30 @@ div.st-key-hero [data-testid="stFileUploaderDropzone"] button{padding:10px 26px;
 .alert{display:flex;align-items:center;gap:8px;font-size:12.5px;font-weight:500;border-radius:10px;padding:9px 12px;border:1px solid;}
 .alert.warn{background:var(--warn-bg);border-color:var(--warn-line);color:var(--warn);}
 
-/* ---------- awareness booklet ---------- */
-div.st-key-learn button{justify-content:flex-start;gap:6px;padding:11px 14px;border-radius:12px;border:none;color:#fff;
-  background:linear-gradient(135deg,#0B3B44,#0E8A94);box-shadow:0 10px 22px -12px rgba(14,138,148,.9);transition:transform .15s,filter .15s;}
+/* ---------- top-bar actions (booklet + RUO), pinned over the top bar's right side ---------- */
+[data-testid="stVerticalBlockBorderWrapper"]:has(> div > div.st-key-topact),
+[data-testid="stVerticalBlockBorderWrapper"]:has(> div.st-key-topact){position:absolute !important;top:14px;right:18px;z-index:20;width:auto !important;}
+div.st-key-topact{height:56px;display:flex;flex-direction:row !important;align-items:center;gap:8px !important;width:auto !important;}
+div.st-key-topact > div{width:auto !important;flex:none !important;}
+div.st-key-learn button{gap:4px;padding:5px 14px;min-height:0;border-radius:999px;border:none;color:#fff;
+  background:linear-gradient(135deg,#0B3B44,#0E8A94);box-shadow:0 8px 18px -10px rgba(14,138,148,.9);transition:transform .15s,filter .15s;}
 div.st-key-learn button:hover, div.st-key-learn button:focus:not(:active){color:#fff;filter:brightness(1.08);transform:translateY(-1px);border:none;}
-div.st-key-learn button p{font-size:13px;font-weight:600;}
+div.st-key-learn button p{font-size:12px;font-weight:600;}
+
+/* ---------- AI draft commentary ---------- */
+.ai{display:flex;flex-direction:column;gap:10px;padding:12px 14px;border-radius:12px;background:linear-gradient(180deg,#F4FAFB,#FFFFFF);
+  border:1px solid var(--line);font-size:12.5px;line-height:1.5;color:var(--ink);}
+.ai .hd{display:flex;align-items:center;justify-content:space-between;font-size:10.5px;font-weight:600;letter-spacing:.06em;
+  text-transform:uppercase;color:var(--accent);}
+.ai .hd em{font-style:normal;color:var(--warn);background:var(--warn-bg);border:1px solid var(--warn-line);border-radius:999px;
+  padding:1px 8px;letter-spacing:0;text-transform:none;}
+.ai p{margin:0;} .ai p b{display:block;font-size:11px;color:var(--faint);font-weight:600;margin-bottom:1px;}
+.ai ul{margin:0;padding-left:18px;} .ai li{margin:1px 0;}
+.ai-empty{font-size:12px;color:var(--faint);padding:10px 12px;border-radius:12px;background:var(--bg);border:1px dashed var(--line);}
+.ai-err{font-size:12px;color:var(--pos);padding:10px 12px;border-radius:12px;background:var(--pos-bg);border:1px solid var(--pos-line);}
+div.st-key-draft button{border-radius:12px;border:1px solid #9FD3D3;background:var(--accent-soft);color:var(--accent);}
+div.st-key-draft button:hover{border-color:var(--accent);color:var(--accent);background:#D6EFEF;}
+div.st-key-draft button p{font-size:13px;font-weight:600;}
 /* Booklet popup: no panel, just the booklet floating over a blurred app.
    Selectors avoid tag names so they hold across Streamlit versions (1.45 used <div role=dialog>,
    1.5x+ wraps a <section role=dialog> in a separate white panel). */
@@ -206,6 +229,25 @@ div.st-key-learn button p{font-size:13px;font-weight:600;}
   left:auto;z-index:5;width:40px;height:40px;border-radius:50%;background:#fff !important;color:var(--ink);display:flex;
   align-items:center;justify-content:center;padding:0;margin:0;box-shadow:0 8px 20px -8px rgba(0,0,0,.45);transition:transform .2s;}
 [data-testid="stDialog"]:has(iframe) [role="dialog"] button[aria-label="Close"]:hover{transform:rotate(90deg);}
+/* ---------- phones: Streamlit stacks the columns below 640px, so let the page scroll ---------- */
+@media (max-width:640px){
+  :root{--panel-h:64vh;}
+  .block-container{padding:10px 12px 28px !important;}
+  .topbar{height:auto;min-height:56px;padding:10px 12px;}
+  .ecg{display:none;}
+  [data-testid="stVerticalBlockBorderWrapper"]:has(> div > div.st-key-topact),
+  [data-testid="stVerticalBlockBorderWrapper"]:has(> div.st-key-topact){position:static !important;}
+  div.st-key-topact{height:auto;flex-wrap:wrap;}
+  div.st-key-study, .card{height:auto !important;min-height:0;overflow:visible;}
+  .viewer{height:auto;}
+  div.st-key-hero .viewer{height:var(--panel-h);}
+  .panes{grid-template-columns:1fr !important;}
+  .pane{aspect-ratio:4/3;}
+  .frame{width:min(46vw,200px);}
+  /* viewer first, then the assessment, then settings + commentary */
+  [data-testid="stHorizontalBlock"] > [data-testid="stColumn"]:nth-child(2){order:-2;}
+  [data-testid="stHorizontalBlock"] > [data-testid="stColumn"]:nth-child(3){order:-1;}
+}
 /* Freeze the app's looping animations under the blur so it isn't re-blurred every frame. */
 body:has([data-testid="stDialog"] iframe) [data-testid="stMain"] *:not([data-testid="stDialog"] *){animation-play-state:paused !important;}
 </style>
@@ -339,6 +381,112 @@ def brochure():
     components.html(BROCHURE.read_text(encoding="utf-8"), height=600, scrolling=False)
 
 
+# --------------------------------------------------------------------------- #
+# AI draft commentary (Gemini free tier)                                        #
+# --------------------------------------------------------------------------- #
+COMMENTARY_SYSTEM = """You draft a short commentary on a chest radiograph for a clinician, inside a \
+research-only pneumonia screening tool. A ResNet classifier has already scored the film; you see the \
+film, the Grad-CAM overlay (red = regions that drove the classifier, blue = little influence; the \
+model only sees the centre square crop, so the dimmed margins were not analysed) and the scores.
+
+Write for a doctor who will read the film themselves. Be concrete and brief:
+- impression: 1-2 sentences. Describe what is actually visible (e.g. lobar or patchy consolidation, \
+air bronchograms, interstitial markings, effusion, clear lung fields) and say whether it agrees with \
+the classifier. If you cannot judge something, say so; never invent findings.
+- heatmap: 1 sentence on whether the Grad-CAM focus sits on plausible lung pathology or on \
+something irrelevant (markers, tubes, edges, outside the lungs), which would make the score less trustworthy.
+- caveats: 1 sentence on image quality or limits (projection, rotation, inspiration, crop, \
+paediatric vs adult film, borderline score). The classifier was trained on paediatric films and is \
+known not to transfer to adults (normal adult films have scored 98-99%), so if the film looks adult, \
+say plainly that the score is unreliable.
+- next_steps: 2-3 short items a clinician might consider (correlate with symptoms/exam/labs, lateral \
+view, follow-up film, senior review).
+
+This is a draft that a clinician must verify, not a diagnosis. Do not address the patient."""
+
+# Gemini's response schema is an OpenAPI subset (upper-case types, no additionalProperties).
+COMMENTARY_SCHEMA = {
+    "type": "OBJECT",
+    "properties": {
+        "impression": {"type": "STRING"},
+        "heatmap": {"type": "STRING"},
+        "caveats": {"type": "STRING"},
+        "next_steps": {"type": "ARRAY", "items": {"type": "STRING"}},
+    },
+    "required": ["impression", "heatmap", "caveats", "next_steps"],
+}
+GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+GEMINI_DEFAULT_MODEL = "gemini-flash-latest"  # alias that tracks Google's current free-tier Flash model
+
+
+class CommentaryError(Exception):
+    pass
+
+
+def _secret(name: str) -> str | None:
+    try:
+        val = st.secrets.get(name)
+    except Exception:  # no secrets.toml at all
+        val = None
+    return val or os.environ.get(name)
+
+
+def _image_part(data_uri: str) -> dict:
+    return {"inlineData": {"mimeType": "image/jpeg", "data": data_uri.split(",", 1)[1]}}
+
+
+def draft_commentary(orig_uri: str, cam_uri: str, facts: str) -> dict:
+    """Ask Gemini (free tier) for a structured draft commentary on one film."""
+    key = _secret("GEMINI_API_KEY")
+    if not key:
+        raise CommentaryError("AI commentary is not set up: add a free GEMINI_API_KEY "
+                              "(aistudio.google.com/apikey) to the app's Streamlit secrets.")
+    model = _secret("GEMINI_MODEL") or GEMINI_DEFAULT_MODEL
+    body = {
+        "systemInstruction": {"parts": [{"text": COMMENTARY_SYSTEM}]},
+        "contents": [{"role": "user", "parts": [
+            {"text": "Original film:"}, _image_part(orig_uri),
+            {"text": "Grad-CAM overlay:"}, _image_part(cam_uri),
+            {"text": facts},
+        ]}],
+        "generationConfig": {"responseMimeType": "application/json", "responseSchema": COMMENTARY_SCHEMA},
+    }
+    try:
+        r = requests.post(GEMINI_URL.format(model=model), json=body, timeout=90,
+                          headers={"x-goog-api-key": key})
+    except requests.RequestException as e:
+        raise CommentaryError("Could not reach the AI service. Check the connection and try again.") from e
+    if r.status_code == 429:
+        raise CommentaryError("The free AI quota is used up for now. Try again in a minute.")
+    if r.status_code in (400, 401, 403) and "API_KEY" in r.text:
+        raise CommentaryError("The GEMINI_API_KEY was rejected. Check the key in Streamlit secrets.")
+    if r.status_code == 404:
+        raise CommentaryError(f"AI model '{model}' not found. Set GEMINI_MODEL in Streamlit secrets.")
+    if not r.ok:
+        raise CommentaryError(f"AI service error ({r.status_code}). Try again.")
+
+    data = r.json()
+    cands = data.get("candidates") or []
+    if not cands or cands[0].get("finishReason") in ("SAFETY", "PROHIBITED_CONTENT", "BLOCKLIST"):
+        raise CommentaryError("The AI declined to comment on this image.")
+    text = "".join(p.get("text", "") for p in cands[0].get("content", {}).get("parts", []))
+    try:
+        return json.loads(text)
+    except json.JSONDecodeError as e:
+        raise CommentaryError("The AI returned an unreadable commentary. Try again.") from e
+
+
+def commentary_html(c: dict) -> str:
+    e = html.escape
+    steps = "".join(f"<li>{e(s)}</li>" for s in c.get("next_steps", []))
+    return (f'<div class="ai"><div class="hd">AI draft<em>Verify clinically</em></div>'
+            f'<p><b>Impression</b>{e(c.get("impression", ""))}</p>'
+            f'<p><b>Heat map</b>{e(c.get("heatmap", ""))}</p>'
+            f'<p><b>Caveats</b>{e(c.get("caveats", ""))}</p>'
+            + (f'<div><p><b>Consider</b></p><ul>{steps}</ul></div>' if steps else "")
+            + "</div>")
+
+
 def uploader():
     # Same key + args in both places, so the upload survives moving the widget
     # from the landing viewer into the Study panel.
@@ -363,9 +511,14 @@ has_files = bool(st.session_state.get("films"))
 show(f"""<div class="topbar">{ECG}
 <div class="brand"><div class="logo">{LOGO}</div>
 <div><h1>Pneumonia X-ray Screening</h1><small>Chest radiograph AI triage</small></div></div>
-<div class="chips"><span class="chip live"><span class="pulse"></span>Model ready</span>
-<span class="chip">{arch} · <b>{device.type.upper()}</b></span>
-<span class="chip ruo">Research use only</span></div></div>""")
+</div>""")
+
+# Booklet + RUO chip: a real button can't live inside the markdown top bar, so this
+# container is pinned over the bar's right-hand side with CSS (st-key-topact).
+with st.container(key="topact"):
+    if st.button("Pneumonia awareness booklet", key="learn", icon=":material/menu_book:"):
+        brochure()
+    show('<span class="chip ruo">Research use only</span>')
 
 left, centre, right = st.columns([1, 2.35, 1.15], gap="medium")
 
@@ -402,16 +555,16 @@ with left:
         <div class="g">{ICONS['frame']}Full chest</div>
         <div class="g">{ICONS['shield']}De-identified</div></div></div>""")
 
-        show('<div class="sec"><span>04</span>Learn</div>')
-        if st.button("Pneumonia awareness booklet", key="learn", icon=":material/menu_book:",
-                     use_container_width=True):
-            brochure()
+        show('<div class="sec"><span>04</span>AI commentary</div>')
+        commentary_slot = st.container()
         show(f'<div class="foot">{ICONS["info"]}Not for diagnostic use</div>')
 
 # --------------------------------------------------------------------------- #
 # Landing                                                                       #
 # --------------------------------------------------------------------------- #
 if current is None:
+    with commentary_slot:
+        show('<div class="ai-empty">Load a film to draft an AI commentary on the result.</div>')
     with centre:
         with st.container(key="hero"):
             show(f"""<div class="viewer">
@@ -492,3 +645,31 @@ with right:
     <div class="row"><span>Heat map</span><b>{"On" if show_cam else "Off"}</b></div></div>
     <div class="muted-h">Result key</div>{KEYS}
     </div>""")
+
+# Commentary is drafted only on request: it sends the film to Google's Gemini API.
+# Keyed on film + threshold, since the threshold changes the verdict.
+with commentary_slot:
+    drafts = st.session_state.setdefault("drafts", {})
+    ckey = (hashlib.sha1(current.getvalue()).hexdigest(), round(thr, 3))
+    if ckey in drafts:
+        show(commentary_html(drafts[ckey]))
+    else:
+        if st.button("Draft AI commentary", key="draft", icon=":material/auto_awesome:",
+                     use_container_width=True,
+                     help="Sends this film, its heat map and the scores to Google Gemini (free tier). Google may use free-tier inputs to improve its products: de-identified films only."):
+            facts = (f"Classifier: {ckpt['arch']} trained on paediatric chest X-rays.\n"
+                     f"Pneumonia probability: {prob:.4f}; decision threshold: {thr:.3f}; "
+                     f"verdict: {'PNEUMONIA' if pneumonia else 'NORMAL'}; margin: {margin:.1%}"
+                     f"{' (borderline)' if borderline else ''}.\n"
+                     f"Internal validation (paediatric): AUC {vm.get('auc', 0):.3f}, "
+                     f"sensitivity {vm.get('sensitivity', 0):.0%}, specificity {vm.get('specificity', 0):.0%}.\n"
+                     f"Original resolution: {w}x{hgt}.")
+            try:
+                with st.spinner("AI is reading the film…"):
+                    drafts[ckey] = draft_commentary(orig_uri, cam_uri, facts)
+                st.rerun()
+            except CommentaryError as e:
+                show(f'<div class="ai-err">{html.escape(str(e))}</div>')
+        else:
+            show('<div class="ai-empty">Get a draft read of this film and its heat map. '
+                 'A clinician must verify it.</div>')
