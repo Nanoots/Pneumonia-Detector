@@ -392,7 +392,8 @@ research-only pneumonia screening tool. A ResNet classifier has already scored t
 film, the Grad-CAM overlay (red = regions that drove the classifier, blue = little influence; the \
 model only sees the centre square crop, so the dimmed margins were not analysed) and the scores.
 
-Write for a doctor who will read the film themselves. Be concrete and brief:
+Write for a doctor who will read the film themselves. Be concrete and brief. Lead with the screening result shown on screen, using its exact numbers:
+- result: 2 sentences. State the verdict (Normal / Pneumonia), the pneumonia probability, the threshold and the margin, and what they mean together: how far the score sits from the cut-off, whether the confidence is clear or low (borderline), and that the high threshold trades sensitivity for specificity. Do not restate numbers differently from those given.
 - impression: 1-2 sentences. Describe what is actually visible (e.g. lobar or patchy consolidation, \
 air bronchograms, interstitial markings, effusion, clear lung fields) and say whether it agrees with \
 the classifier. If you cannot judge something, say so; never invent findings.
@@ -411,12 +412,14 @@ This is a draft that a clinician must verify, not a diagnosis. Do not address th
 COMMENTARY_SCHEMA = {
     "type": "OBJECT",
     "properties": {
+        "result": {"type": "STRING"},
         "impression": {"type": "STRING"},
         "heatmap": {"type": "STRING"},
         "caveats": {"type": "STRING"},
         "next_steps": {"type": "ARRAY", "items": {"type": "STRING"}},
     },
-    "required": ["impression", "heatmap", "caveats", "next_steps"],
+    "required": ["result", "impression", "heatmap", "caveats", "next_steps"],
+    "propertyOrdering": ["result", "impression", "heatmap", "caveats", "next_steps"],
 }
 GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
 GEMINI_DEFAULT_MODEL = "gemini-flash-latest"  # alias that tracks Google's current free-tier Flash model
@@ -508,6 +511,7 @@ def commentary_html(c: dict) -> str:
     e = html.escape
     steps = "".join(f"<li>{e(s)}</li>" for s in c.get("next_steps", []))
     return (f'<div class="ai"><div class="hd">AI draft<em>Verify clinically</em></div>'
+            f'<p><b>Result</b>{e(c.get("result", ""))}</p>'
             f'<p><b>Impression</b>{e(c.get("impression", ""))}</p>'
             f'<p><b>Heat map</b>{e(c.get("heatmap", ""))}</p>'
             f'<p><b>Caveats</b>{e(c.get("caveats", ""))}</p>'
@@ -686,9 +690,13 @@ with commentary_slot:
                      use_container_width=True,
                      help="Sends this film, its heat map and the scores to Google Gemini (free tier). Google may use free-tier inputs to improve its products: de-identified films only."):
             facts = (f"Classifier: {ckpt['arch']} trained on paediatric chest X-rays.\n"
-                     f"Pneumonia probability: {prob:.4f}; decision threshold: {thr:.3f}; "
-                     f"verdict: {'PNEUMONIA' if pneumonia else 'NORMAL'}; margin: {margin:.1%}"
-                     f"{' (borderline)' if borderline else ''}.\n"
+                     f"Screening result shown to the clinician:\n"
+                     f"- Verdict: {'Pneumonia' if pneumonia else 'Normal'} "
+                     f"({'above' if pneumonia else 'below'} threshold)\n"
+                     f"- Pneumonia probability: {html.unescape(fmt_prob(prob))}\n"
+                     f"- Threshold: {thr:.3f}\n"
+                     f"- Margin (distance from threshold): {margin:.1%}\n"
+                     f"- Confidence: {'Low (borderline, within 10 points of the threshold)' if borderline else 'Clear'}\n"
                      f"Internal validation (paediatric): AUC {vm.get('auc', 0):.3f}, "
                      f"sensitivity {vm.get('sensitivity', 0):.0%}, specificity {vm.get('specificity', 0):.0%}.\n"
                      f"Original resolution: {w}x{hgt}.")
