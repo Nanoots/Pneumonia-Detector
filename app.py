@@ -24,6 +24,8 @@ from model import load_checkpoint
 CKPT = "outputs/model.pt"
 BORDERLINE = 0.10
 BROCHURE = Path(__file__).parent / "assets" / "brochure.html"
+CAREMAP = Path(__file__).parent / "assets" / "caremap.html"
+CAREMAP_DATA = Path(__file__).parent / "assets" / "region12.json"
 
 st.set_page_config(page_title="Pneumonia X-ray Screening", page_icon="🫁",
                    layout="wide", initial_sidebar_state="collapsed")
@@ -71,7 +73,6 @@ header[data-testid="stHeader"], footer, #MainMenu, [data-testid="stToolbar"],
 .chips{display:flex;gap:8px;align-items:center;position:relative;}
 .chip{font-size:11.5px;color:var(--muted);background:var(--bg);border:1px solid var(--line);border-radius:999px;padding:4px 10px;white-space:nowrap;}
 .chip b{color:var(--ink);font-weight:600;}
-.chip.ruo{background:var(--warn-bg);border-color:var(--warn-line);color:var(--warn);font-weight:500;}
 .chip.live{display:flex;align-items:center;gap:6px;}
 .pulse{width:7px;height:7px;border-radius:50%;background:#12B76A;box-shadow:0 0 0 0 rgba(18,183,106,.5);animation:pulse 2s infinite;}
 @keyframes pulse{70%{box-shadow:0 0 0 7px rgba(18,183,106,0)}100%{box-shadow:0 0 0 0 rgba(18,183,106,0)}}
@@ -188,7 +189,7 @@ div.st-key-hero [data-testid="stFileUploaderDropzone"] button{padding:10px 26px;
 .alert{display:flex;align-items:center;gap:8px;font-size:12.5px;font-weight:500;border-radius:10px;padding:9px 12px;border:1px solid;}
 .alert.warn{background:var(--warn-bg);border-color:var(--warn-line);color:var(--warn);}
 
-/* ---------- top-bar actions (booklet + RUO), pinned over the top bar's right side ---------- */
+/* ---------- top-bar actions (booklet + care map), pinned over the top bar's right side ---------- */
 /* st-key-top holds the markdown bar plus the actions; the actions (or whatever wrapper this
    Streamlit version puts round them) are pinned inside it, so no version-specific DOM is assumed. */
 div.st-key-top{position:relative;gap:0 !important;}
@@ -200,6 +201,10 @@ div.st-key-learn button{gap:4px;padding:5px 14px;min-height:0;border-radius:999p
   background:linear-gradient(135deg,#0B3B44,#0E8A94);box-shadow:0 8px 18px -10px rgba(14,138,148,.9);transition:transform .15s,filter .15s;}
 div.st-key-learn button:hover, div.st-key-learn button:focus:not(:active){color:#fff;filter:brightness(1.08);transform:translateY(-1px);border:none;}
 div.st-key-learn button p{font-size:12px;font-weight:600;}
+div.st-key-map button{gap:4px;padding:5px 14px;min-height:0;border-radius:999px;border:none;color:#fff;
+  background:linear-gradient(135deg,#C9503A,#E2674A 60%,#F08A5D);box-shadow:0 8px 18px -10px rgba(226,103,74,.95);transition:transform .15s,filter .15s;}
+div.st-key-map button:hover, div.st-key-map button:focus:not(:active){color:#fff;filter:brightness(1.06);transform:translateY(-1px);border:none;}
+div.st-key-map button p{font-size:12px;font-weight:600;}
 
 /* ---------- AI draft commentary ---------- */
 .ai{display:flex;flex-direction:column;gap:10px;padding:12px 14px;border-radius:12px;background:linear-gradient(180deg,#F4FAFB,#FFFFFF);
@@ -224,6 +229,9 @@ div.st-key-draft button p{font-size:13px;font-weight:600;}
   border:none !important;padding:0 !important;overflow:visible !important;}
 [data-testid="stDialog"]:has(iframe) :is([role="dialog"], *:has(> [role="dialog"])){width:min(700px,96vw) !important;
   max-width:96vw !important;margin-left:auto !important;margin-right:auto !important;}
+[data-testid="stDialog"]:has(.mapdlg) :is([role="dialog"], *:has(> [role="dialog"])){width:min(1240px,96vw) !important;}
+[data-testid="stDialog"]:has(.mapdlg) .stElementContainer:has(.mapdlg),
+[data-testid="stDialog"]:has(.mapdlg) [data-testid="element-container"]:has(.mapdlg){display:none !important;}
 [data-testid="stDialog"]:has(iframe) [role="dialog"]{position:relative !important;}
 [data-testid="stDialog"]:has(iframe) [role="dialog"] > h2,
 [data-testid="stDialog"]:has(iframe) [role="dialog"] > div:first-child,
@@ -384,6 +392,15 @@ def brochure():
     components.html(BROCHURE.read_text(encoding="utf-8"), height=600, scrolling=False)
 
 
+@st.dialog("Region 12 care map", width="large")
+def care_map():
+    # Facilities are an OpenStreetMap snapshot (assets/region12.json), baked into the page.
+    page = CAREMAP.read_text(encoding="utf-8").replace(
+        "/*DATA*/null", CAREMAP_DATA.read_text(encoding="utf-8"))
+    components.html(page, height=640, scrolling=False)
+    show('<span class="mapdlg"></span>')  # lets the CSS widen this dialog only
+
+
 # --------------------------------------------------------------------------- #
 # AI draft commentary (Gemini free tier)                                        #
 # --------------------------------------------------------------------------- #
@@ -540,7 +557,7 @@ vm = ckpt.get("val_metrics", {})
 arch = html.escape(str(ckpt["arch"]))
 has_files = bool(st.session_state.get("films"))
 
-# Booklet + RUO chip: a real button can't live inside the markdown top bar, so the bar and
+# Booklet + care map: a real button can't live inside the markdown top bar, so the bar and
 # the actions share a container (st-key-top) and CSS pins the actions over its right side.
 with st.container(key="top"):
     show(f"""<div class="topbar">{ECG}
@@ -550,7 +567,8 @@ with st.container(key="top"):
     with st.container(key="topact"):
         if st.button("Pneumonia awareness booklet", key="learn", icon=":material/menu_book:"):
             brochure()
-        show('<span class="chip ruo">Research use only</span>')
+        if st.button("Region 12 care map", key="map", icon=":material/map:"):
+            care_map()
 
 left, centre, right = st.columns([1, 2.35, 1.15], gap="medium")
 

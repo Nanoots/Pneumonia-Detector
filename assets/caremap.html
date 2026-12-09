@@ -1,0 +1,295 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,600;1,9..144,500&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<style>
+:root{
+  --ink:#0D2536; --muted:#5B6B7A; --faint:#8A99A8; --line:#E2E9EE; --bg:#F4F8F9;
+  --teal:#0E8A94; --teal2:#13B5B1; --deep:#0B3B44;
+  --pn:#E2674A; --pn-soft:#FDEDE8; --dx:#5B5BD6; --dx-soft:#ECECFB; --hx:#6B7C8C; --hx-soft:#EEF2F5;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;background:transparent;font-family:Inter,system-ui,-apple-system,'Segoe UI',sans-serif;color:var(--ink);
+  -webkit-font-smoothing:antialiased;overflow:hidden}
+.app{position:absolute;inset:6px;display:grid;grid-template-columns:340px 1fr;border-radius:22px;overflow:hidden;background:#fff;
+  box-shadow:0 30px 70px -30px rgba(6,18,24,.55),0 0 0 1px rgba(13,37,54,.06)}
+
+/* ---------- side panel ---------- */
+.side{display:flex;flex-direction:column;min-height:0;background:linear-gradient(180deg,#F3FAFA,#FFFFFF 40%);border-right:1px solid var(--line)}
+.head{display:flex;align-items:center;gap:12px;padding:18px 18px 12px}
+.badge{width:42px;height:42px;border-radius:50%;display:grid;place-items:center;color:#fff;flex:none;
+  background:linear-gradient(135deg,var(--deep),var(--teal));box-shadow:0 8px 18px -10px rgba(14,138,148,.9)}
+.eyebrow{font-size:10.5px;font-weight:700;letter-spacing:.16em;color:var(--teal);text-transform:uppercase}
+.title{font-family:Fraunces,Georgia,serif;font-size:21px;font-weight:600;line-height:1.15}
+.title i{color:var(--pn);font-weight:500}
+.cta{margin:0 16px;display:flex;align-items:center;gap:12px;padding:13px 14px;border:none;border-radius:16px;cursor:pointer;text-align:left;color:#fff;
+  background:linear-gradient(120deg,#C9503A,var(--pn) 55%,#F08A5D);box-shadow:0 14px 26px -14px rgba(226,103,74,.95);transition:transform .15s,filter .15s;font:inherit}
+.cta:hover{transform:translateY(-1px);filter:brightness(1.05)}
+.cta .ci{width:36px;height:36px;border-radius:50%;background:rgba(255,255,255,.2);display:grid;place-items:center;flex:none}
+.cta b{display:block;font-family:Fraunces,Georgia,serif;font-size:17px;font-weight:600}
+.cta small{font-size:11.5px;opacity:.9}
+.cta .arr{margin-left:auto;font-size:18px}
+.search{position:relative;margin:12px 16px 0}
+.search input{width:100%;height:42px;border:1px solid var(--line);border-radius:14px;padding:0 42px 0 38px;font:inherit;font-size:13.5px;color:var(--ink);
+  background:#fff;outline:none;transition:border-color .15s,box-shadow .15s}
+.search input:focus{border-color:var(--teal);box-shadow:0 0 0 3px rgba(14,138,148,.15)}
+.search .mg{position:absolute;left:13px;top:13px;color:var(--faint)}
+.search .loc{position:absolute;right:6px;top:6px;width:30px;height:30px;border:none;border-radius:10px;background:transparent;color:var(--teal);cursor:pointer;
+  display:grid;place-items:center}
+.search .loc:hover{background:#E4F4F4}
+.chips{display:flex;flex-wrap:wrap;gap:6px;padding:12px 16px 0}
+.chip{display:flex;align-items:center;gap:6px;border:1px solid var(--line);background:#fff;border-radius:999px;padding:5px 10px 5px 6px;
+  font:inherit;font-size:12px;font-weight:500;color:var(--ink);cursor:pointer;transition:background .15s,border-color .15s}
+.chip em{font-style:normal;color:var(--faint)}
+.chip.all{padding-left:11px}
+.chip.on{background:var(--ink);border-color:var(--ink);color:#fff}
+.chip.on em{color:rgba(255,255,255,.65)}
+.chip .dot{width:18px;height:18px;border-radius:50%;display:grid;place-items:center;color:#fff}
+.near{padding:10px 18px 8px;font-size:12px;color:var(--faint);border-bottom:1px solid var(--line)}
+.near b{color:var(--ink);font-weight:600}
+.list{flex:1;min-height:0;overflow-y:auto;padding:6px 8px 10px}
+.list::-webkit-scrollbar{width:8px}.list::-webkit-scrollbar-thumb{background:#D3DDE3;border-radius:8px}
+.item{display:flex;align-items:center;gap:11px;padding:9px 10px;border-radius:12px;cursor:pointer;transition:background .12s}
+.item:hover{background:var(--bg)} .item.sel{background:#E4F4F4}
+.item .ic{width:34px;height:34px;border-radius:10px;display:grid;place-items:center;color:#fff;flex:none}
+.item .tx{min-width:0;flex:1}
+.item .nm{font-size:13.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.item .ty{font-size:11.5px;color:var(--muted)}
+.item .km{font-size:13px;font-weight:600;white-space:nowrap}.item .km small{font-size:10.5px;color:var(--faint);font-weight:500}
+.empty{padding:26px 14px;text-align:center;color:var(--faint);font-size:12.5px}
+.note{padding:8px 16px 12px;font-size:10.5px;color:var(--faint);border-top:1px solid var(--line);line-height:1.45}
+
+/* ---------- map ---------- */
+.mapwrap{position:relative;min-height:0}
+#map{position:absolute;inset:0;background:#EEF4F4}
+.leaflet-tile-pane{filter:saturate(.35) brightness(1.06) contrast(.92)}
+.leaflet-container{font-family:inherit}
+.legend{position:absolute;left:16px;bottom:16px;z-index:500;display:flex;gap:14px;align-items:center;padding:8px 14px;border-radius:999px;
+  background:rgba(255,255,255,.92);backdrop-filter:blur(6px);font-size:12px;color:var(--ink);box-shadow:0 6px 18px -10px rgba(0,0,0,.35)}
+.legend span{display:flex;align-items:center;gap:6px}
+.legend i{width:16px;height:16px;border-radius:50%;display:grid;place-items:center;color:#fff}
+.ctrl{position:absolute;right:16px;bottom:16px;z-index:500;display:flex;flex-direction:column;gap:8px}
+.ctrl button{width:36px;height:36px;border:none;border-radius:10px;background:#fff;color:var(--ink);font-size:20px;cursor:pointer;
+  box-shadow:0 6px 18px -10px rgba(0,0,0,.45);display:grid;place-items:center}
+.ctrl button:hover{background:var(--bg)}
+.ctrl .zm{display:flex;flex-direction:column;border-radius:10px;overflow:hidden;box-shadow:0 6px 18px -10px rgba(0,0,0,.45)}
+.ctrl .zm button{border-radius:0;box-shadow:none}.ctrl .zm button+button{border-top:1px solid var(--line)}
+.toast{position:absolute;left:50%;top:16px;transform:translate(-50%,-8px);z-index:600;padding:8px 14px;border-radius:999px;background:var(--ink);color:#fff;
+  font-size:12px;opacity:0;pointer-events:none;transition:opacity .2s,transform .2s}
+.toast.show{opacity:1;transform:translate(-50%,0)}
+
+/* pins */
+.pin{position:relative;width:38px;height:48px;filter:drop-shadow(0 6px 6px rgba(0,0,0,.25));transition:transform .15s}
+.pin svg.body{position:absolute;inset:0}
+.pin .gl{position:absolute;left:9px;top:8px;width:20px;height:20px;color:#fff;display:grid;place-items:center}
+.pin.dx{width:32px;height:41px}.pin.dx .gl{left:7px;top:6px;width:18px;height:18px}
+.hosp{width:24px;height:24px;border-radius:50%;display:grid;place-items:center;background:#fff;color:var(--hx);
+  border:2px solid #B9C5CE;box-shadow:0 3px 8px -3px rgba(0,0,0,.35);transition:transform .15s}
+.leaflet-marker-icon:hover .pin,.leaflet-marker-icon:hover .hosp,.on-sel .pin,.on-sel .hosp{transform:scale(1.15)}
+.me{width:18px;height:18px;border-radius:50%;background:#2F7BF6;border:3px solid #fff;box-shadow:0 0 0 8px rgba(47,123,246,.18),0 2px 6px rgba(0,0,0,.3)}
+.leaflet-popup-content-wrapper{border-radius:14px;box-shadow:0 14px 34px -14px rgba(0,0,0,.4)}
+.leaflet-popup-content{margin:12px 14px;font-size:12.5px;line-height:1.45;min-width:210px}
+.pp .k{display:inline-block;font-size:10.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;padding:2px 8px;border-radius:999px;margin-bottom:5px}
+.pp h4{font-size:14px;font-weight:700;margin-bottom:2px}
+.pp p{color:var(--muted);margin:0}
+.pp .why{margin-top:6px;color:var(--ink)}
+.pp .acts{display:flex;gap:6px;margin-top:9px}
+.pp .acts a{flex:1;text-align:center;text-decoration:none;font-weight:600;font-size:12px;padding:6px 8px;border-radius:9px;background:var(--teal);color:#fff}
+.pp .acts a.ghost{background:var(--bg);color:var(--ink)}
+
+@media (max-width:760px){
+  .app{grid-template-columns:minmax(0,1fr);grid-template-rows:40% minmax(0,1fr)}
+  .side{min-width:0}
+  .note{padding:6px 14px 8px}
+  .mapwrap{order:-1}
+  .side{border-right:none;border-top:1px solid var(--line)}
+  .head{display:none}
+  .chips{flex-wrap:nowrap;overflow-x:auto;padding-bottom:2px}.chip{flex:none}
+  .cta{margin-top:12px;padding:9px 12px}.cta b{font-size:15px}
+  .legend,.ctrl{display:none}
+}
+</style>
+</head>
+<body>
+<div class="app">
+  <aside class="side">
+    <div class="head">
+      <div class="badge"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v7"/><path d="M12 11c-1.5 1.5-3 2-4.5 2"/><path d="M12 11c1.5 1.5 3 2 4.5 2"/><path d="M8.5 6.5C5 7 3 11 3 15.5 3 18 4.5 20 6.5 20 9 20 10 18 10 15V9"/><path d="M15.5 6.5C19 7 21 11 21 15.5c0 2.5-1.5 4.5-3.5 4.5C15 20 14 18 14 15V9"/></svg></div>
+      <div><div class="eyebrow">Region 12 · Soccsksargen</div><div class="title">Pneumonia care <i>nearby</i></div></div>
+    </div>
+    <button class="cta" id="cta">
+      <span class="ci"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/><circle cx="12" cy="12" r=".5"/></svg></span>
+      <span><b>Find pneumonia care</b><small>Nearest referral hospital</small></span><span class="arr">→</span>
+    </button>
+    <div class="search">
+      <svg class="mg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+      <input id="q" type="search" placeholder="Your town or a hospital" autocomplete="off" list="towns">
+      <datalist id="towns"></datalist>
+      <button class="loc" id="loc" title="Use my location"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2.5" fill="currentColor"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg></button>
+    </div>
+    <div class="chips" id="chips"></div>
+    <div class="near" id="near"></div>
+    <div class="list" id="list"></div>
+    <div class="note">Map data © OpenStreetMap contributors (Dec 2026). “Pneumonia referral” marks provincial and tertiary hospitals with inpatient care and chest X-ray. Services change: call ahead. In an emergency, go to the nearest hospital.</div>
+  </aside>
+  <div class="mapwrap">
+    <div id="map"></div>
+    <div class="toast" id="toast"></div>
+    <div class="legend" id="legend"></div>
+    <div class="ctrl">
+      <button id="fit" title="Whole region"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
+      <div class="zm"><button id="zin" title="Zoom in">+</button><button id="zout" title="Zoom out">−</button></div>
+    </div>
+  </div>
+</div>
+<script>
+const DATA = /*DATA*/null;
+const ICON = {
+  pneumonia:'<svg width="100%" height="100%" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v7"/><path d="M8.5 6.5C5 7 3 11 3 15.5 3 18 4.5 20 6.5 20 9 20 10 18 10 15V9"/><path d="M15.5 6.5C19 7 21 11 21 15.5c0 2.5-1.5 4.5-3.5 4.5C15 20 14 18 14 15V9"/></svg>',
+  diagnostic:'<svg width="100%" height="100%" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3h6"/><path d="M10 3v6L4.5 18.5A1.7 1.7 0 0 0 6 21h12a1.7 1.7 0 0 0 1.5-2.5L14 9V3"/><path d="M7 15h10"/></svg>',
+  hospital:'<svg width="100%" height="100%" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M12 8v8M8 12h8"/></svg>'
+};
+const KIND = {
+  pneumonia:{label:'Pneumonia referral', short:'Pneumonia', color:'var(--pn)', soft:'var(--pn-soft)',
+    why:'Provincial or tertiary hospital: admits pneumonia, chest X-ray on site.'},
+  diagnostic:{label:'Diagnostic centre', short:'Diagnostic', color:'var(--dx)', soft:'var(--dx-soft)',
+    why:'Laboratory / diagnostic tests. Ask about chest X-ray and sputum tests.'},
+  hospital:{label:'Hospital', short:'Hospital', color:'var(--hx)', soft:'var(--hx-soft)', why:''}
+};
+const ORDER = ['pneumonia','diagnostic','hospital'];
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+const F = DATA.facilities, TOWNS = DATA.towns;
+const home = TOWNS.find(t => t.n === 'Koronadal') || TOWNS[0];
+let origin = {lat:home.lat, lon:home.lon, name:home.n}, filter = 'all', query = '', selected = null;
+
+function km(a, b){
+  const R = 6371, r = x => x*Math.PI/180, dl = r(b.lat-a.lat), dn = r(b.lon-a.lon);
+  const h = Math.sin(dl/2)**2 + Math.cos(r(a.lat))*Math.cos(r(b.lat))*Math.sin(dn/2)**2;
+  return 2*R*Math.asin(Math.sqrt(h));
+}
+const fmtKm = d => d < 10 ? d.toFixed(1) : Math.round(d);
+
+/* ---------- map ---------- */
+const map = L.map('map', {zoomControl:false, attributionControl:true, minZoom:7, maxZoom:18});
+L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+  maxZoom:19, attribution:'© <a href="https://www.openstreetmap.org/copyright" target="_blank">OpenStreetMap</a>'
+}).addTo(map);
+map.attributionControl.setPrefix(false);
+const border = L.featureGroup(DATA.border.map(line => L.polyline(line, {color:'#0B3B44', weight:2.2, opacity:.7, dashArray:'3 6', lineCap:'round'}))).addTo(map);
+const regionBounds = border.getBounds();
+map.fitBounds(regionBounds, {padding:[18,18]});
+map.setMaxBounds(regionBounds.pad(.6));
+
+function pinHTML(k){
+  if (k === 'hospital') return `<div class="hosp"><span style="width:14px;height:14px;display:grid">${ICON.hospital}</span></div>`;
+  const c = k === 'pneumonia' ? '#E2674A' : '#5B5BD6';
+  return `<div class="pin ${k==='diagnostic'?'dx':''}"><svg class="body" viewBox="0 0 38 48"><path d="M19 47C19 47 3 29.5 3 18.5a16 16 0 0 1 32 0C35 29.5 19 47 19 47Z" fill="${c}" stroke="#fff" stroke-width="2.5"/></svg><span class="gl">${ICON[k]}</span></div>`;
+}
+const iconFor = k => k === 'hospital'
+  ? L.divIcon({className:'', html:pinHTML(k), iconSize:[24,24], iconAnchor:[12,12], popupAnchor:[0,-12]})
+  : k === 'pneumonia'
+    ? L.divIcon({className:'', html:pinHTML(k), iconSize:[38,48], iconAnchor:[19,47], popupAnchor:[0,-42]})
+    : L.divIcon({className:'', html:pinHTML(k), iconSize:[32,41], iconAnchor:[16,40], popupAnchor:[0,-36]});
+
+function popupHTML(f){
+  const K = KIND[f.k], d = km(origin, f);
+  const dir = `https://www.google.com/maps/dir/?api=1&destination=${f.lat},${f.lon}`;
+  return `<div class="pp"><span class="k" style="background:${K.soft};color:${K.color}">${K.label}</span>
+    <h4>${esc(f.n)}</h4><p>${esc(f.a || f.t)} · ${fmtKm(d)} km from ${esc(origin.name)}</p>
+    ${K.why ? `<p class="why">${K.why}</p>` : ''}
+    ${f.ph ? `<p style="margin-top:4px">☎ ${esc(f.ph)}</p>` : ''}
+    <div class="acts"><a href="${dir}" target="_blank" rel="noopener">Directions</a>
+    <a class="ghost" href="https://www.openstreetmap.org/${f.osm}" target="_blank" rel="noopener">Details</a></div></div>`;
+}
+F.forEach(f => {
+  f.m = L.marker([f.lat, f.lon], {icon:iconFor(f.k), title:f.n,
+    zIndexOffset: f.k === 'pneumonia' ? 1000 : f.k === 'diagnostic' ? 500 : 0});
+  f.m.bindPopup(() => popupHTML(f), {closeButton:false, autoPanPadding:[30,30]});
+  f.m.on('click', () => select(f, false));
+  f.m.addTo(map);
+});
+let meMarker = null;
+function placeMe(){
+  if (meMarker) meMarker.remove();
+  meMarker = L.marker([origin.lat, origin.lon], {icon:L.divIcon({className:'', html:'<div class="me"></div>', iconSize:[18,18], iconAnchor:[9,9]}),
+    interactive:false, zIndexOffset:2000}).addTo(map);
+}
+
+/* ---------- side panel ---------- */
+$('legend').innerHTML = ORDER.map(k => `<span><i style="background:${KIND[k].color}"><span style="width:10px;height:10px;display:grid">${ICON[k]}</span></i>${KIND[k].short}</span>`).join('');
+$('towns').innerHTML = TOWNS.map(t => `<option value="${esc(t.n)}">`).join('');
+
+function renderChips(){
+  const n = k => F.filter(f => f.k === k).length;
+  $('chips').innerHTML = `<button class="chip all ${filter==='all'?'on':''}" data-k="all">All <em>${F.length}</em></button>` +
+    ORDER.map(k => `<button class="chip ${filter===k?'on':''}" data-k="${k}"><span class="dot" style="background:${KIND[k].color}"><span style="width:11px;height:11px;display:grid">${ICON[k]}</span></span>${KIND[k].short} <em>${n(k)}</em></button>`).join('');
+  $('chips').querySelectorAll('.chip').forEach(b => b.onclick = () => { filter = b.dataset.k; render(); });
+}
+function visible(){
+  const q = query.toLowerCase();
+  return F.filter(f => (filter === 'all' || f.k === filter) &&
+    (!q || f.n.toLowerCase().includes(q) || f.t.toLowerCase().includes(q)));
+}
+function render(){
+  renderChips();
+  const vis = visible(), ids = new Set(vis);
+  F.forEach(f => { const on = ids.has(f); if (on && !map.hasLayer(f.m)) f.m.addTo(map); if (!on && map.hasLayer(f.m)) f.m.remove(); });
+  vis.forEach(f => f.d = km(origin, f));
+  vis.sort((a, b) => a.d - b.d);
+  $('near').innerHTML = `Nearest to <b>${esc(origin.name)}</b> first`;
+  $('list').innerHTML = vis.length ? vis.map((f, i) => `<div class="item ${f===selected?'sel':''}" data-i="${F.indexOf(f)}">
+      <div class="ic" style="background:${KIND[f.k].color}"><span style="width:18px;height:18px;display:grid">${ICON[f.k]}</span></div>
+      <div class="tx"><div class="nm" title="${esc(f.n)}">${esc(f.n)}</div><div class="ty">${KIND[f.k].label} · ${esc(f.t)}</div></div>
+      <div class="km">${fmtKm(f.d)} <small>km</small></div></div>`).join('')
+    : `<div class="empty">No places match “${esc(query)}”.<br>Try a town name such as Polomolok or Isulan.</div>`;
+  $('list').querySelectorAll('.item').forEach(el => el.onclick = () => select(F[+el.dataset.i], true));
+}
+function select(f, fly){
+  selected = f;
+  document.querySelectorAll('.item.sel').forEach(e => e.classList.remove('sel'));
+  const el = $('list').querySelector(`.item[data-i="${F.indexOf(f)}"]`);
+  if (el){ el.classList.add('sel'); el.scrollIntoView({block:'nearest', behavior:'smooth'}); }
+  if (fly){
+    if (!map.hasLayer(f.m)) f.m.addTo(map);
+    map.flyTo([f.lat, f.lon], Math.max(map.getZoom(), 14), {duration:.8});
+    map.once('moveend', () => f.m.openPopup());
+  }
+}
+function setOrigin(o, fit){
+  origin = o; placeMe(); render();
+  if (fit) map.flyTo([o.lat, o.lon], 12, {duration:.8});
+}
+function toast(msg){ const t = $('toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('show'), 2600); }
+
+$('q').addEventListener('input', e => {
+  query = e.target.value.trim();
+  const town = TOWNS.find(t => t.n.toLowerCase() === query.toLowerCase());
+  if (town){ query = ''; setOrigin({lat:town.lat, lon:town.lon, name:town.n}, true); }
+  else render();
+});
+$('cta').onclick = () => {
+  const best = F.filter(f => f.k === 'pneumonia').map(f => [km(origin, f), f]).sort((a, b) => a[0] - b[0])[0][1];
+  filter = 'all'; query = ''; $('q').value = ''; render(); select(best, true);
+};
+$('loc').onclick = () => {
+  if (!navigator.geolocation) return toast('Location not available. Type your town instead.');
+  navigator.geolocation.getCurrentPosition(p => {
+    const o = {lat:p.coords.latitude, lon:p.coords.longitude, name:'you'};
+    if (!regionBounds.pad(.3).contains([o.lat, o.lon])) return toast('You seem to be outside Region 12. Type your town instead.');
+    setOrigin(o, true);
+  }, () => toast('Location blocked here. Type your town instead.'), {timeout:8000});
+};
+$('fit').onclick = () => map.flyToBounds(regionBounds, {padding:[18,18], duration:.8});
+$('zin').onclick = () => map.zoomIn();
+$('zout').onclick = () => map.zoomOut();
+placeMe(); render();
+</script>
+</body>
+</html>

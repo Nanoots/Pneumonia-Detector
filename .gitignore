@@ -24,3 +24,5 @@
 !outputs/model.pt
 !.streamlit/config.toml
 !assets/brochure.html
+!assets/caremap.html
+!assets/region12.json
